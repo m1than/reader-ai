@@ -105,7 +105,6 @@ defers:
   - "persisted learner state: edited lab code, editable notes cells, progress (SRV-LESSON learner state): stage 4b"
   - "ipywidgets (controls, output) and @jupyterlab/services: stage 4b with SRV-KERNEL's comm support"
   - "lab self-verification UI (expected hash, asserts shown as checks): stage 4b"
-  - "diagnostic routing and recall card review flow: stages 4b and 6"
   - "older revisions and a revision picker: stage 4b"
   - "rust and deno kernels: stage 4a/4b"
   - "learner progress (which lessons a learner has read) for a 'next to study' that is not 'next unpublished': stage 6"
@@ -160,6 +159,7 @@ requirements:
       there is none) and "All lessons of <course title>" to `/#course-<course_id>`. [unit] the label rule, the
       not-published page (text, the default chip, a slot's `Status` replacing it and its `Action`, a `Status` rendering
       `null`, no slot, the parts in a `div`, both neighbours, none, one side); [story]
+      **Session revision (promoted 2026-12-08 with its Red tests; WEB-NOTEBOOK `answer_controls_revision`; FR-NOTEBOOK-1 as revised).** (a) **Revision loaded.** The view starts the in-force load (`GET /api/lessons/{lesson_id}`, then the revision of `latest_sha256`) in parallel with the session open, not after it. When the open body's `revision_sha256` equals `latest_sha256`, the revision already loading is the one rendered; only when the two differ does the view load and render `GET /api/lessons/{lesson_id}/revisions/{revision_sha256}` instead (FR-NOTEBOOK-13). Outside a session, and for the owner's not-published page, the in-force load is unchanged. (b) **Source render.** For an `explain` or `tradeoff` cell, the markdown source renders without every fenced block whose info string is exactly `mermaid reader-diagram`, and, when the cell has `metadata.reader.diagram`, the diagram slot of FR-NOTEBOOK-17 follows the source (ADR-0047 Rework row 6). Every other cell's source renders as in force. Tests: web/src/notebook/pinned.test.tsx (a); web/src/notebook/diagram-slot.test.tsx (b). Unchanged oracles: web/src/notebook/lesson.test.tsx and design.test.tsx.
   - id: FR-NOTEBOOK-2
     text: >-
       Citations as references: for `explain`, `changed` and `erratum` cells, every citation in `claims[].citations[]`
@@ -217,6 +217,7 @@ requirements:
       interrupted or timed_out; code review); status `aborted` sets the cell to `not_run`. Output messages are checked
       and coerced to nbformat shapes before they are stored; a malformed one is dropped. Cell states and transitions
       follow VEC-NOTEBOOK-2. [unit]
+      **Session revision (promoted 2026-12-08; FR-NOTEBOOK-5 as revised).** As in force, plus: in a lesson session, each Run of a lab cell (the Run button, Shift+Enter, Mod+Enter, and each lab cell that Run all queues) hands one `lab_run` event to WEB-SESSION's poster when the execute request is queued (FR-NOTEBOOK-16). The execute request never waits for that post, and a failed post goes to WEB-SESSION's queue (FR-SESSION-15) and changes no cell state. Tests: the unchanged oracles of web/src/notebook/kernel.test.ts (the slot, FIFO, Run all, VEC-NOTEBOOK-2); new web/src/notebook/lab-run-event.test.tsx.
   - id: FR-NOTEBOOK-6
     text: >-
       Outputs: messages are routed to a cell by `parent_header.msg_id`; messages with an unknown parent, and replies for
@@ -352,6 +353,7 @@ requirements:
       its cell's `id="cell-<id>"`, `data-cell-id` and `tabIndex={-1}`, so the contents entry "Recall cards (<n>)" and the
       tutor's focused cell work as before. [unit] adjacent runs become one deck, non-adjacent runs separate decks, the
       count, the toggle both ways and its absence, card ids; [story]
+      **Session revision (promoted 2026-12-08; FR-NOTEBOOK-10 as revised).** As in force, except its last sentence ("diagnostic routing and recall review stay deferred"): in a session, a `diagnostic` question with `concepts` and `answer` renders FR-NOTEBOOK-14's answer control in place of its plain list entry, and a recall card gets FR-NOTEBOOK-15's rating buttons once its disclosure opens. Without a session the display is as in force. Tests: unchanged oracles web/src/notebook/polish.test.tsx and design.test.tsx (no session); new web/src/notebook/answer-controls.test.tsx and recall-rating.test.tsx.
   - id: FR-NOTEBOOK-11
     text: >-
       Lesson navigation for a long lesson (L02: 27 cells, about 17,000 px at 1280 px; live run 2026-11-23). The lesson
@@ -419,6 +421,7 @@ requirements:
       them, and a hidden nav has no accessible role, so the live run counted 0 on 2026-11-24 although the marker was
       set); the last section entry is the last entry that is not "Ask the tutor" (`#tutor` opens the panel); the
       breadcrumb's current item reads L02's title.
+      **Session revision (promoted 2026-12-08; FR-NOTEBOOK-11 as revised).** As in force, with three changes. (a) The "Keyboard shortcuts" dialog also lists `f`, focus mode (WEB-SESSION FR-SESSION-11, which owns the key and uses this guard). (b) The guard also lets no shortcut fire when the event's composed path contains a WEB-DIAGRAM canvas container (an element with `data-diagram-canvas`, web/src/diagram/keys.ts `CANVAS_ATTR`), so `j`, `k`, `/`, `?` and `f` never act while a diagram has focus (WEB-DIAGRAM FR-DIAGRAM-11 also stops them in the capture phase). (c) The breadcrumb "Lessons" links to `/lessons`, the lesson list's new path (WEB-UI `session_revision`: `/` becomes WEB-SESSION's home); the course crumb keeps `/#course-<course_id>`, which WEB-UI's revision forwards to `/lessons#course-<course_id>`. Tests: the shortcuts-dialog list of web/src/notebook/design.test.tsx gains `f` and its guard cases gain a key pressed inside a `[data-diagram-canvas]` element; the "Lessons" crumb expects `/lessons` in web/src/notebook/polish.test.tsx and design.test.tsx.
   - id: FR-NOTEBOOK-12
     text: >-
       Lesson page states, inside WEB-UI FR-UI-11's single `main`: while the lesson or its revision loads, a page
@@ -438,16 +441,45 @@ requirements:
       - not published: FR-UI-15's `CompileControl` as the slot's `Status` in the not-published page's status `div`,
         always (status, "Compile" or "Retry", the same confirm, error copy and polling);
       - published, while the run is `running`, `stalled`, `stage_failed` or `budget_exhausted`: the same control in a
-        line above the lesson view, inside the page, led by the chip "draft, compile not finished"; for no run,
-        `converged` or `open_findings`, or a failed read, nothing is added;
+        line above the lesson view, inside the page, led by the chip "draft, compile not finished"; for no run or a
+        failed read, nothing is added;
+      - WEB-AUTHORING revision (FR-AUTHORING-1, paired with WEB-UI FR-UI-15): a `converged` or `open_findings` run whose
+        `g2_state` is not null (WEB-UI FR-UI-15's `CompileStatus`) adds the same line without the chip, holding only the
+        control's "Review and publish" link to `/compiles/<run_id>/review` (WEB-AUTHORING's G2 screen). A run whose
+        `g2_state` is null adds nothing. This line is the way into G2: a finished `converged` or `open_findings` run has
+        always written a revision (SRV-PIPELINE steps.py:753-756, 796), so its lesson renders this published page (here
+        "published" means `latest_sha256` is non-null; the server's `published_sha256` may still be null). On a lesson
+        with an earlier revision, a `budget_exhausted` run's line is the chip and status followed by the link. On the
+        not-published page, the link follows the status of a `budget_exhausted` run stopped before any notebook
+        (`g2_state` `not_publishable`, steps.py:838) on a lesson with no earlier revision, through the same control;
       - when the control invalidates `['lesson', id]` and the refetched lesson has a newer `latest_sha256`, the page
         loads that revision and renders it.
       A learner's page is unchanged and makes no compile or estimate request.
       [unit] [story] the page states; [unit] web/src/notebook/compile.test.tsx: owner not published (button, confirm,
       the revision rendered after the status reports one), owner published with a running and with a stopped run
-      (chip, status, Retry above the cells), owner published and converged (nothing added), learner (no control, no
-      compile request); [story] LessonPage's not-published and published-with-a-running-compile states for the
+      (chip, status, Retry above the cells), owner published and converged with g2_state null (nothing added), learner
+      (no control, no compile request); WEB-AUTHORING's revision rows (FR-NOTEBOOK-12, traced): not-published page, a
+      budget_exhausted run stopped before any notebook on a lesson with no earlier revision (g2_state not_publishable)
+      shows its status and Review and publish; a published page with an open budget_exhausted run shows the chip, the
+      status and Review and publish; a published page with a converged run whose g2_state is waiting shows the line
+      with only Review and publish (no chip, no button); open_findings with not_publishable the same; [story] LessonPage's not-published and published-with-a-running-compile states for the
       owner.
+      **Session revision (promoted 2026-12-08; FR-NOTEBOOK-12 as revised).** As in force, with one change: the "Back to lessons" link of the not-found and error states goes to `/lessons` (WEB-UI `session_revision`), and the not-published page's "All lessons of <course title>" keeps `/#course-<course_id>` (forwarded by WEB-UI). Tests: web/src/notebook/polish.test.tsx's two page-state cases that read the "Back to lessons" target expect `/lessons`.
+  - id: FR-NOTEBOOK-13
+    text: >-
+      **Pinned revision in a session.** While a lesson session is open (WEB-SESSION FR-SESSION-2), the lesson view renders the revision named by the open body's `revision_sha256` and does not switch to a newer `latest_sha256` for the session's life (FR-NOTEBOOK-1 as revised: the latest revision loads in parallel with the open, and a second revision load happens only when the two differ). When `latest_sha256` differs, a line from the catalogue says the newer version applies from the next session. Outside a session no answer control is rendered, and the owner's not-published page is unchanged. The view also renders WEB-SESSION FR-SESSION-18's "Checks for today" block, given by the session, above the first cell. [unit] web/src/notebook/pinned.test.tsx: the open body's revision renders, not latest; the open and the latest load start together; equal shas make one revision request, different shas two; the newer-version line appears when they differ; no refetch of latest during the session; the checks block renders above the first cell.
+  - id: FR-NOTEBOOK-14
+    text: >-
+      **Graded items.** A `diagnostic` question with `concepts` and `answer`, and each item of a `check` cell (labelled "Check"), render an answer control by type. The same control is exported as `AnswerItem({revision, cellId, itemId, serveId, session})`, so WEB-SESSION renders one item outside a lesson view (served checks, the review view, the home's first review item). `choice`: the options as a group of buttons (`role="toolbar"` labelled by the question; WAI-ARIA toolbar pattern: one tab stop, the arrow keys move focus between options without selecting or submitting, Home and End go to the first and last); activating an option (click, Enter or Space) submits it (response the option index), one interaction; no option is ever "selected" before submission, so arrow keys never post an answer. `number`: a number field with a Check button; Enter submits; a blank field is refused locally and nothing is sent. `exact`: a text field, submitted by Enter or Check as typed. Text lengths are counted in Unicode code points, as the server counts them (Python `len`; learner/contract.py `EXACT_CHARS` 200): an exact or self text of more than 200 code points is refused locally and nothing is sent; the client trims nothing (the server's grader normalises exact answers itself). A number or exact field takes `autoFocus` when WEB-SESSION asks for it (the home's first review item). `self`: an optional text field "Your answer" (up to 200 code points) and a "Show the answer" control that reveals the key, then two buttons, "I was right" (`self_verdict` correct) and "I was wrong" (`self_verdict` wrong); the verdict posts `response` as the field's text, the empty string when the learner typed nothing, never null, because SRV-LEARNER requires a present response with a verdict and grades a null response as a skip (`event_contract` answer.self_verdict; learner/grading.py `grade`: a null response with a verdict is `event_invalid`). Every type has a Skip control that posts `response` null (outcome skipped). After an attempt the outcome (correct, wrong or skipped) shows in a polite live region (`role="status"`) and, for a machine-graded type, the key shows; focus moves to the outcome. Each attempt posts one `answer` event (WEB-SESSION FR-SESSION-3) with the item's `serve_id` when the open body lists it. A recall cell never gets this control. [unit] web/src/notebook/answer-controls.test.tsx: each type's controls; a choice submits on click, Enter and Space; ArrowDown, ArrowUp, Home and End move focus and post nothing; one tab stop for the group, role toolbar; a blank number is refused locally; 201 code points refused locally (an astral character counts 1); exact submits by Enter; autoFocus on request; self reveals and sends the verdict with the field's text, or '' when empty, never null; skip sends null; the outcome in a status region and focus on it; the serve_id passes through; no control outside a session. [story] web/src/notebook/answer-controls.stories.tsx. [browser] e2e/web/notebook/answers.spec.ts: a choice answered in one click from a resumed lesson; a choice group traversed with the arrow keys posts nothing until Enter; a number answered by Enter; axe reports no serious or critical issue; zero securitypolicyviolation events.
+  - id: FR-NOTEBOOK-15
+    text: >-
+      **Recall rating.** In a recall deck card (FR-NOTEBOOK-10), after its disclosure opens, four rating buttons (again, hard, good, easy, the labels from the catalogue) post `recall_rating` for the card's cell in the session (WEB-SESSION FR-SESSION-3), and focus moves to the first of them. The card then shows the rating it received in a polite live region. No rating control appears without a session. [unit] web/src/notebook/recall-rating.test.tsx: the buttons appear after the disclosure opens and the first takes focus; a click posts recall_rating with cell_id equal to item_id; the received rating in a status region; no control without a session.
+  - id: FR-NOTEBOOK-16
+    text: >-
+      **Lab runs.** In a lesson session, each Run of a lab cell (FR-NOTEBOOK-5 as revised) posts `lab_run` with the cell's id. The post never delays the execute request: the request is queued at once and the post goes to WEB-SESSION's poster beside it; a failed post goes to WEB-SESSION's queue (FR-SESSION-15). A lab run is a study action (WEB-SESSION FR-SESSION-14) and writes the resume pointer (FR-SESSION-5). Run, Shift+Enter and Mod+Enter are the same action. [unit] web/src/notebook/lab-run-event.test.tsx: a Run posts lab_run with the cell id once; the execute request is sent while the post is still pending; a failed post leaves the cell's state unchanged and queues the post; no event without a session.
+  - id: FR-NOTEBOOK-17
+    text: >-
+      **Diagrams and graph answers (ADR-0047 Rework row 6).** An `explain` or `tradeoff` cell with `metadata.reader.diagram` renders WEB-DIAGRAM's DiagramView after the cell's source, with `role` from the open body's `diagram_roles[diagram_id]` (WEB-SESSION FR-SESSION-16; `worked` when the map is null, does not list the diagram, in a review session or without a session), `sessionId` the lesson session's id in a lesson session and null otherwise, and `post` WEB-SESSION's poster (so diagram events go out in lesson sessions only, without an id). A check item of type `graph` renders GraphAnswer (WEB-DIAGRAM FR-DIAGRAM-12), whose `submit` posts the answer event with `response` set to the pairs and resolves with the server's outcome mapped to GraphAnswer's `Outcome` (web/src/diagram/diff.ts): server `correct` → `correct`, `wrong` → `incorrect`, `skipped` → `skipped` (learner/grading.py `grade_graph`; SRV-LEARNER's shared_vector_mapping reads VEC-DIAGRAM-3 the same way); the reference and the counts show after the server answers. A graph item is never the item the home renders in place (WEB-SESSION FR-SESSION-8). [unit] web/src/notebook/diagram-slot.test.tsx: the slot follows the source of an explain cell and not a check cell; the mermaid reader-diagram fence is skipped; the role from diagram_roles, worked when absent; sessionId null in a review session; a graph item submits its pairs and a server wrong resolves incorrect. [browser] e2e/web/notebook/answers.spec.ts: a graph item submits its pairs and shows the reference; the production CSP reports zero violations (WEB-DIAGRAM FR-DIAGRAM-14).
 
 invariants:
   - id: INV-NOTEBOOK-1
@@ -472,6 +504,9 @@ invariants:
     text: >-
       The client adds nothing of its own to the WebSocket handshake: no subprotocol, no query string; the browser
       sends the session cookie and Origin. [unit]
+  - id: INV-NOTEBOOK-4
+    text: >-
+      For every answer control, before its attempt no key of the item (`correct`, `values`, `key`, a graph item's key pairs) appears in the DOM or in any attribute; every attempt posts exactly one `answer` event carrying the cell's and the item's ids. Exemption: a `self` item shows its key after "Show the answer" and before the verdict, by design (FR-NOTEBOOK-14); before that click the rule holds for it too. [unit: a scan of the rendered markup and an event spy; browser: the same scan on the built app] (promoted 2026-12-08 from answer_controls_revision; web/src/notebook/answer-controls.test.tsx carries the unit scan.)
 
 nfr:
   - id: NFR-NOTEBOOK-1
@@ -550,3 +585,179 @@ r3_gates_revision:  # the review record of V/kl-r3-gates' revision, the same blo
     `CONVERTER_VERSION` stays `docling-2.151.1+r2` until gate (g) (V.kl-tutor-find, SRV-TUTOR FR-TUTOR-8) is Green
     on V/slice-integration too.
   code_review_round_1: "deep-reviewer (Fable) on cb82561: VERDICT approve, no blocking. Non-blocking, applied: (1) FR-LESSON-1 step 7b and FR-LESSON-32's span_refs walked free-key maps (a tradeoff's rejected_because): the walk now visits only the schema's span holders (claims[].citations, citations, source_ref, source_refs, the lab reference); VEC-LESSON-3 case rejected-because-span-key (valid, no span ref); (2) test_citing_packs_db.py pins FR-INGEST-49's sealed and purged filters with an unsealed and a purged pack holding the same (locator, hash); (3) test_source_and_reports.py: a model-supplied quote_sha256 on a lab reference is overwritten for a known alias and dropped with the span for an unknown one (FR-PIPELINE-7); (4) the redundant check: kept for readability; (5) SRV-FRESH Picked.ref raises AssertionError explicitly (survives python -O); (6) the recorded deviations: accepted."
+
+# ---- Proposed revision (2026-12-08, V/web-session, task B1): the answer controls of ADR-0041 Rework row 8 and of ADR-0047
+# Rework row 6, the session context they post into, and the diagram slot. Status proposed: nothing here is in force.
+# Its items move into requirements / invariants only with their Red tests, one module per unit (the r3_gates_revision
+# pattern). The session context (open body, serve ids, poster, events, roles) is WEB-SESSION's; the controls render
+# inside a cell, or as one item outside a lesson view, and so belong here. Friction rule (WEB-SESSION NFR-SESSION-1): a
+# choice option submits on its activation, so it is one interaction; a number or exact answer submits on Enter or Check.
+answer_controls_revision:
+  task: V.web-session
+  branch: V/web-session
+  status: promoted
+  promoted_at: 2026-12-08
+  promoted: >-
+    With its Red tests (H2), FR-NOTEBOOK-13 to -17 and INV-NOTEBOOK-4 moved into `requirements` and `invariants`
+    (their revision text, with its tests, now in each item's `text`); the revised ids FR-NOTEBOOK-1, -5, -10, -11
+    and -12 carry their revision text after their in-force text, marked "Session revision (promoted 2026-12-08".
+    The defer "diagnostic routing and recall card review flow" left `defers`.
+  adr: [ADR-0041, ADR-0047]
+  depends_on: [WEB-SESSION (open body, serve ids, diagram_roles, poster), WEB-DIAGRAM (DiagramView, GraphAnswer, FR-DIAGRAM-11, -12, -13), SRV-LEARNER (events, serve rows, FR-LEARNER-25 and -26 in force), SRV-LESSON (graded items in the cell JSON), WEB-RENDER]
+  review: "deep-reviewer (Opus) 5 rounds, round 5 approve (with WEB-SESSION); not promoted here. Round 2 (with WEB-SESSION): changes, 3 blocking (in WEB-SESSION and WEB-UI); applied here its non-blocking 10 (code points), 12 (three changes), 13 (role toolbar), 15 (latest loads in parallel with the open, a second load only when the shas differ). Round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. Applied here: B7 roles and diagram events from the open body, no constant, lesson sessions only; B8 revised_ids with revised texts, tests and the promotion clause; B9 the choice control is a group of buttons, not a radio group, with a keyboard test; non-blocking 17 the graph outcome mapping, 18 INV-NOTEBOOK-4's self exemption, 19 the lab_run post never delays the execute request, 20 focus, live regions, the `f` key and the diagram-canvas guard."
+  promotion: >-
+    The revision is proposed. Once approved, its new ids (FR-NOTEBOOK-13 to -17, INV-NOTEBOOK-4) move into
+    `requirements` and `invariants`, and the revised ids' texts below replace the in-force texts of FR-NOTEBOOK-1, -5,
+    -10, -11 and -12, only together with their Red tests, one module per unit (the r3_gates_revision and SRV-LEARNER
+    diagram_revision pattern; T5); the replaced texts stay here verbatim as reviewed. At promotion the defers line
+    "diagnostic routing and recall card review flow" leaves `defers`.
+  revised_ids: [FR-NOTEBOOK-1, FR-NOTEBOOK-5, FR-NOTEBOOK-10, FR-NOTEBOOK-11, FR-NOTEBOOK-12]
+  proposed_revisions:
+    - id: FR-NOTEBOOK-1
+      text: >-
+        As in force, with two changes. (a) **Revision loaded.** The view starts the in-force load (`GET
+        /api/lessons/{lesson_id}`, then the revision of `latest_sha256`) in parallel with the session open, not after
+        it. When the open body's `revision_sha256` equals `latest_sha256`, the revision already loading is the one
+        rendered; only when the two differ does the view load and render
+        `GET /api/lessons/{lesson_id}/revisions/{revision_sha256}` instead (FR-NOTEBOOK-13). Outside a session, and for
+        the owner's not-published page, the in-force load is unchanged.
+        (b) **Source render.** For an `explain` or `tradeoff` cell, the markdown source renders without every fenced
+        block whose info string is exactly `mermaid reader-diagram`, and, when the cell has `metadata.reader.diagram`,
+        the diagram slot of FR-NOTEBOOK-17 follows the source (ADR-0047 Rework row 6). Every other cell's source renders
+        as in force.
+      tests: >-
+        Unchanged oracles: web/src/notebook/lesson.test.tsx and design.test.tsx (no session: the latest revision loads,
+        the label rule, the not-published page). New: web/src/notebook/pinned.test.tsx (a); web/src/notebook/diagram-slot.test.tsx (b).
+    - id: FR-NOTEBOOK-5
+      text: >-
+        As in force, plus: in a lesson session, each Run of a lab cell (the Run button, Shift+Enter, Mod+Enter, and each
+        lab cell that Run all queues) hands one `lab_run` event to WEB-SESSION's poster when the execute request is
+        queued (FR-NOTEBOOK-16). The execute request never waits for that post, and a failed post goes to WEB-SESSION's
+        queue (FR-SESSION-15) and changes no cell state.
+      tests: >-
+        Unchanged oracles: web/src/notebook/kernel.test.ts (the slot, FIFO, Run all, VEC-NOTEBOOK-2). New:
+        web/src/notebook/lab-run-event.test.tsx.
+    - id: FR-NOTEBOOK-10
+      text: >-
+        As in force, except its last sentence ("diagnostic routing and recall review stay deferred"): in a session, a
+        `diagnostic` question with `concepts` and `answer` renders FR-NOTEBOOK-14's answer control in place of its plain
+        list entry, and a recall card gets FR-NOTEBOOK-15's rating buttons once its disclosure opens. Without a session
+        the display is as in force.
+      tests: >-
+        Unchanged oracles: web/src/notebook/polish.test.tsx and design.test.tsx (no session: questions as a list, the
+        disclosure, the deck). New: web/src/notebook/answer-controls.test.tsx, recall-rating.test.tsx.
+    - id: FR-NOTEBOOK-11
+      text: >-
+        As in force, with three changes. (a) The "Keyboard shortcuts" dialog also lists `f`,
+        focus mode (WEB-SESSION FR-SESSION-11, which owns the key and uses this guard). (b) The guard also lets no
+        shortcut fire when the event's composed path contains a WEB-DIAGRAM canvas container (an element with
+        `data-diagram-canvas`, web/src/diagram/keys.ts `CANVAS_ATTR`), so `j`, `k`, `/`, `?` and `f` never act while a
+        diagram has focus (WEB-DIAGRAM FR-DIAGRAM-11 also stops them in the capture phase). (c) The breadcrumb
+        "Lessons" links to `/lessons`, the lesson list's new path (WEB-UI `session_revision`: `/` becomes WEB-SESSION's
+        home); the course crumb keeps `/#course-<course_id>`, which WEB-UI's revision forwards to
+        `/lessons#course-<course_id>`.
+      tests: >-
+        Changed oracles: web/src/notebook/design.test.tsx's shortcuts-dialog list gains `f` and its guard cases gain a
+        key pressed inside a `[data-diagram-canvas]` element; the "Lessons" crumb expects `/lessons` in
+        web/src/notebook/polish.test.tsx (its two breadcrumb cases) and design.test.tsx (the `['Lessons', '/']` row).
+        Other oracles unchanged.
+    - id: FR-NOTEBOOK-12
+      text: >-
+        As in force, with one change: the "Back to lessons" link of the not-found and error states goes to `/lessons`
+        (WEB-UI `session_revision`), and the not-published page's "All lessons of <course title>" keeps
+        `/#course-<course_id>` (forwarded by WEB-UI).
+      tests: >-
+        Changed oracle: web/src/notebook/polish.test.tsx's two page-state cases that read the "Back to lessons" target
+        expect `/lessons`. Other oracles unchanged.
+  proposed_requirements:
+    - id: FR-NOTEBOOK-13
+      text: >-
+        **Pinned revision in a session.** While a lesson session is open (WEB-SESSION FR-SESSION-2), the lesson view
+        renders the revision named by the open body's `revision_sha256` and does not switch to a newer `latest_sha256`
+        for the session's life (FR-NOTEBOOK-1 as revised: the latest revision loads in parallel with the open, and a
+        second revision load happens only when the two differ). When `latest_sha256` differs, a line from the catalogue says the newer
+        version applies from the next session. Outside a session no answer control is rendered, and the owner's
+        not-published page is unchanged. The view also renders WEB-SESSION FR-SESSION-18's "Checks for today" block,
+        given by the session, above the first cell.
+      tests_planned:
+        - "web/src/notebook/pinned.test.tsx [unit]: the open body's revision renders, not latest; the open and the latest load start together; equal shas make one revision request, different shas two; the newer-version line appears when they differ; no refetch of latest during the session; the checks block renders above the first cell"
+    - id: FR-NOTEBOOK-14
+      text: >-
+        **Graded items.** A `diagnostic` question with `concepts` and `answer`, and each item of a `check` cell (labelled
+        "Check"), render an answer control by type. The same control is exported as `AnswerItem({revision, cellId,
+        itemId, serveId, session})`, so WEB-SESSION renders one item outside a lesson view (served checks, the review
+        view, the home's first review item). `choice`: the options as a group of buttons (`role="toolbar"` labelled by the
+        question; WAI-ARIA toolbar pattern: one tab stop, the arrow keys move focus between options without selecting
+        or submitting, Home and End go to the first and last); activating an option (click, Enter or Space) submits it
+        (response the option index), one interaction; no option is ever "selected" before submission, so arrow keys
+        never post an answer. `number`: a number field with a Check button; Enter submits; a blank field is refused
+        locally and nothing is sent. `exact`: a text field, submitted by Enter or Check as typed. Text
+        lengths are counted in Unicode code points, as the server counts them (Python `len`; learner/contract.py
+        `EXACT_CHARS` 200): an exact or self text of more than 200 code points is refused locally and nothing is sent;
+        the client trims nothing (the server's grader normalises exact answers itself). A number or exact
+        field takes `autoFocus` when WEB-SESSION asks for it (the home's first review item). `self`: an optional text field "Your answer" (up to 200
+        code points) and a "Show the answer" control that reveals the key, then two buttons, "I was right"
+        (`self_verdict` correct) and "I was wrong" (`self_verdict` wrong); the verdict posts `response` as the field's
+        text, the empty string when the learner typed nothing, never null, because SRV-LEARNER requires a present
+        response with a verdict and grades a null response as a skip (`event_contract` answer.self_verdict;
+        learner/grading.py `grade`: a null response with a verdict is `event_invalid`). Every type has a Skip control that posts `response` null (outcome skipped). After an
+        attempt the outcome (correct, wrong or skipped) shows in a polite live region (`role="status"`) and, for a
+        machine-graded type, the key shows; focus moves to the outcome. Each attempt posts one `answer` event
+        (WEB-SESSION FR-SESSION-3) with the item's `serve_id` when the open body lists it. A recall cell never gets this
+        control.
+      tests_planned:
+        - "web/src/notebook/answer-controls.test.tsx [unit]: each type's controls; a choice submits on click, Enter and Space; ArrowDown, ArrowUp, Home and End move focus and post nothing; one tab stop for the group, role toolbar; a blank number is refused locally; 201 code points refused locally (an astral character counts 1); exact submits by Enter; autoFocus on request; self reveals and sends the verdict with the field's text, or '' when empty, never null; skip sends null; the outcome in a status region and focus on it; the serve_id passes through; no control outside a session"
+        - "web/src/notebook/answer-controls.stories.tsx [story]: idle, attempted correct, attempted wrong, skipped, refused, for each type"
+        - "e2e/web/notebook/answers.spec.ts [browser]: a choice answered in one click from a resumed lesson; a choice group traversed with the arrow keys posts nothing until Enter; a number answered by Enter; axe reports no serious or critical issue; zero securitypolicyviolation events"
+    - id: FR-NOTEBOOK-15
+      text: >-
+        **Recall rating.** In a recall deck card (FR-NOTEBOOK-10), after its disclosure opens, four rating buttons (again,
+        hard, good, easy, the labels from the catalogue) post `recall_rating` for the card's cell in the session
+        (WEB-SESSION FR-SESSION-3), and focus moves to the first of them. The card then shows the rating it received in
+        a polite live region. No rating control appears without a session.
+      tests_planned:
+        - "web/src/notebook/recall-rating.test.tsx [unit]: the buttons appear after the disclosure opens and the first takes focus; a click posts recall_rating with cell_id equal to item_id; the received rating in a status region; no control without a session"
+    - id: FR-NOTEBOOK-16
+      text: >-
+        **Lab runs.** In a lesson session, each Run of a lab cell (FR-NOTEBOOK-5 as revised) posts `lab_run` with the
+        cell's id. The post never delays the execute request: the request is queued at once and the post goes to
+        WEB-SESSION's poster beside it; a failed post goes to WEB-SESSION's queue (FR-SESSION-15). A lab run is a study
+        action (WEB-SESSION FR-SESSION-14) and writes the resume pointer (FR-SESSION-5). Run, Shift+Enter and Mod+Enter
+        are the same action.
+      tests_planned:
+        - "web/src/notebook/lab-run-event.test.tsx [unit]: a Run posts lab_run with the cell id once; the execute request is sent while the post is still pending; a failed post leaves the cell's state unchanged and queues the post; no event without a session"
+    - id: FR-NOTEBOOK-17
+      text: >-
+        **Diagrams and graph answers (ADR-0047 Rework row 6).** An `explain` or `tradeoff` cell with
+        `metadata.reader.diagram` renders WEB-DIAGRAM's DiagramView after the cell's source, with `role` from the open
+        body's `diagram_roles[diagram_id]` (WEB-SESSION FR-SESSION-16; `worked` when the map is null, does not list the
+        diagram, in a review session or without a session), `sessionId` the lesson session's id in a lesson session and
+        null otherwise, and `post` WEB-SESSION's poster (so diagram events go out in lesson sessions only, without an
+        id). A check item of type `graph` renders GraphAnswer (WEB-DIAGRAM FR-DIAGRAM-12), whose `submit` posts the
+        answer event with `response` set to the pairs and resolves with the server's outcome mapped to GraphAnswer's
+        `Outcome` (web/src/diagram/diff.ts): server `correct` → `correct`, `wrong` → `incorrect`, `skipped` →
+        `skipped` (learner/grading.py `grade_graph`; SRV-LEARNER's shared_vector_mapping reads VEC-DIAGRAM-3 the same
+        way); the reference and the counts show after the server answers. A graph item is never the item the home
+        renders in place (WEB-SESSION FR-SESSION-8).
+      tests_planned:
+        - "web/src/notebook/diagram-slot.test.tsx [unit]: the slot follows the source of an explain cell and not a check cell; the mermaid reader-diagram fence is skipped; the role from diagram_roles, worked when absent; sessionId null in a review session; a graph item submits its pairs and a server wrong resolves incorrect"
+        - "e2e/web/notebook/answers.spec.ts [browser]: a graph item submits its pairs and shows the reference; the production CSP reports zero violations (WEB-DIAGRAM FR-DIAGRAM-14)"
+  proposed_invariants:
+    - id: INV-NOTEBOOK-4
+      text: >-
+        For every answer control, before its attempt no key of the item (`correct`, `values`, `key`, a graph item's key
+        pairs) appears in the DOM or in any attribute; every attempt posts exactly one `answer` event carrying the cell's
+        and the item's ids. Exemption: a `self` item shows its key after "Show the answer" and before the verdict, by
+        design (FR-NOTEBOOK-14); before that click the rule holds for it too. [unit: a scan of the rendered markup and an
+        event spy; browser: the same scan on the built app]
+
+# Green notes (2026-12-08, task B1 Green). Each records a Red test that is wrong against this spec, with the change made.
+green_notes:
+  - "Green note 2026-12-08 (FR-NOTEBOOK-13, harness; no oracle weakened): web/src/notebook/pinned.test.tsx rendered LessonPage with no providers and an injected fetch, which the app's services model cannot serve. The four tests now mount AppRoot at /lessons/<id> with the fetch-stub idiom of design.test.tsx: the lesson, its revisions, and the lesson session's open (POST /api/learner/sessions) are answered by URL. The revision bodies are notebooks (nbformat, cells with metadata.reader), the shape the shell parses; the checks-block case names its cell's text 'p' as before. The assertions keep their intent: the pinned revision shows and the latest does not; equal shas make one revision request; the newer-version line when the shas differ; the checks block precedes the cell text. Correction (code review round 1, finding 8): the first case mounted latest and pinned at the same sha, so it passed even if the code ignored the open body's revision; it now mounts latest LATEST and pinned PINNED, and the two-request case (different shas, two revision requests) is in the same file."
+  - "Green note 2026-12-08 (FR-NOTEBOOK-15, typing and matcher only): web/src/notebook/recall-rating.test.tsx asserts the status text with jest-dom's toHaveTextContent, which this project does not load (no @testing-library/jest-dom). The assertion reads the status element's textContent and expects it to contain 'Hard'; the same check."
+  - "Green note 2026-12-08 (code review round 1, finding 6; FR-NOTEBOOK-10 session revision): web/src/notebook/lesson.test.tsx gains a describe block with two cases: in a lesson session a graded diagnostic question (one with concepts and answer) renders its answer control in place of its list entry, and a choice answer posts the answer event with the item's id and response; outside a session the same question is plain text with no control. LessonView's Questions now renders the control (AnswerItem) for a graded question in a session. No existing case changed. Also in this round, without a test change: a lab run in a lesson session writes the resume pointer (FR-SESSION-5, through LessonSessionContext.onLabRun, wired in LessonPage), and the keyboard shortcuts dialog lists f (FR-NOTEBOOK-11 revision (a))."
+  - "Green note 2026-12-08 (code review round 1, finding 4; FR-NOTEBOOK-13 checks): web/src/notebook/pinned.test.tsx drops `type` from its served row. The served row carries no type (WEB-SESSION FR-SESSION-8); the item's answer type comes from its revision, which the case already loads. No assertion changed."
+  - "Green note 2026-12-08 (code review round 1, finding 15; FR-NOTEBOOK-10, FR-NOTEBOOK-15): recall-rating.test.tsx gains two cases: the deck's open state (`open`) shows a session card's answer and moves no focus to a rating, and the card front takes the lesson's `lang`. RecallCard takes `open` and `lang`; the deck passes its Show all state to the session card, and a card's focus moves to its first rating only after the learner's own Show answer click. The lesson view's CheckControls takes each graded item's serve_id from the open body (serveIdOf), with the graph item's submit as in finding 5."
+  - "Green note 2026-12-08 (code review round 1, finding 5; FR-NOTEBOOK-17, FR-NOTEBOOK-1 (b)): the slot took `metadata.reader.diagram.id`, but cell.schema.json:86 makes `diagram` an id string, and the slot rendered an empty div with no DiagramView. DiagramSlot now takes the cell's kind and diagram id, looks the spec up in the notebook's `metadata.reader.diagrams`, renders DiagramView with the role from the open body (worked when absent or without a session) and posts through WEB-SESSION's poster (diagramPost) in a lesson session only. LessonView skips the mermaid reader-diagram fence (sourceWithoutDiagramFences) when the cell names a diagram, and renders a graph check item through GraphAnswer, whose submit posts the pairs and maps the server's `wrong` to `incorrect`. diagram-slot.test.tsx's slot cases use the cell's diagram id string and a spec of the WEB-DIAGRAM fixture (dia:synthetic-max); the role cases use `none` (a collapsed Show diagram) to show the role reached the view. lesson.test.tsx gains a describe block of two cases: a graph check item in a lesson session renders GraphAnswer, and its Submit posts the answer with the served serve_id and shows the server's wrong as incorrect; an explain cell naming a diagram renders its slot and no longer renders the mermaid reader-diagram fence."
+  - "Green note 2026-12-08 (code review round 2, finding 8; FR-NOTEBOOK-16, FR-NOTEBOOK-5): web/src/notebook/LabCell.tsx (and its story) was a standalone component mounted nowhere, and web/src/notebook/lab-run-event.test.tsx, FR-NOTEBOOK-16's only unit test, exercised it: the test would pass if the lesson view never posted lab_run. LabCell and its story are deleted. lab-run-event.test.tsx now mounts the lesson view (its lab block and its Run all) inside a LessonSessionContext, with the same four oracles carried over: a Run posts lab_run with the cell id and session id once; the execute request is sent while the post is still pending; a failed post leaves the cell as it was (the poster's queue retries it, FR-SESSION-15, tested in web/src/session/queue.test.ts) and Run stays enabled; no event without a session. A fifth case: Run all posts one lab_run per lab. No oracle is weakened: each now reads the production path."
+  - "Green note 2026-12-08 (code review round 3, finding 1; FR-NOTEBOOK-14, FR-NOTEBOOK-17): lesson A1 of the test server now carries VEC-DIAGRAM-4's diagram cells (WEB-DIAGRAM's note of this date), and each diagram view posts `diagram_shown` when it first shows, so e2e/web/notebook/answers.spec.ts's case 'a choice group traversed with the arrow keys posts nothing until Enter', which counted every POST /api/learner/events, saw 3 posts before Enter. It now counts the `answer` events: it still asserts that no answer is posted by the arrow keys and exactly one by Enter. The diagram events are not answers."

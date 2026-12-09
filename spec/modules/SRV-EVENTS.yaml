@@ -54,13 +54,16 @@ approved_by: agent
 approved_at: 2026-11-22
 layer: server
 track: engineering
-adr: [ADR-0006, ADR-0007, ADR-0018, ADR-0020, ADR-0041]
+adr: [ADR-0006, ADR-0007, ADR-0018, ADR-0020, ADR-0025, ADR-0041]
 slice: V.SRV-JOBS-min
-review: "deep-reviewer (Fable), 2026-11-20: round 1 changes (procrastinate integration seams); round 2 changes (single-shot jobs, per-key reconcile, non-blocking enqueue, one table); round 3 changes (uniform stall-like rule, commit order, key-row writes last); round 4 approve (three nits applied: increment always with dead in the same transaction, max_attempts = 1 requeue gap, idempotent log filter). Approved with Red after SRV-AUTH merged (2026-11-22). Code review round 1 (2026-11-22): changes — deadline-only timeout, try-lock on the unknown-kind stalled path, real lock and shutdown tests, pattern log masking, wrapper sanitizing; applied with paired tests. Paired change from SRV-INGEST (2026-11-22, reviewed in SRV-INGEST's code review): KIND_MODULES lists `reader.ingest.jobs` (FR-EVENTS-1); FR-EVENTS-12's status read is also exposed as `reader.jobs.queue.job_status_of(conn, kind, key)` for callers without a procrastinate app (SRV-INGEST's routes), and `Jobs.job_status` uses it; no behaviour of this module changed. Integration (V/SRV-TUTOR-impl, 2026-11-23): KIND_MODULES lists ingest, search and tutor. Amendment from SRV-TUTOR (2026-11-23, FR-EVENTS-1): `JobKind.priority`, passed at every defer, bounded below the sweep's priority; tests: the catalog bound (unit), the priority stored on the first enqueue and on a retry, and fetch order (db); reviewed with SRV-TUTOR's code review. Integration (V/slice-integration, 2026-11-23): KIND_MODULES ingest, search, pipeline, tutor (SRV-TUTOR's order). Final code review on 2924dcf (2026-11-23, deep-reviewer): changes, no live correctness bug, untested or unspecified behaviour. Applied on V/SRV-EVENTS-final, spec then tests then code: FR-EVENTS-1 injectable start hooks (`hooks=`), awaited once after the start sweep with `running()` set, failure and a 30 s timeout isolated, idempotent and enqueue-only, `running()` cleared in the finally; FR-EVENTS-15 skips unknown-kind keys (the reconcile's `dead`/`unknown_kind` write removed) and a failing enqueue no longer ends a sweep round; FR-EVENTS-9 a failing start sweep returns 1 and `stop` is observed during the start sweep and hooks; tests for FR-EVENTS-7's unknown-kind `dead` with the lock free, `wrapper_error`, the worker's own re-enqueue after a lost run, `requeue_dead` on a key with no outcome and no job, the stored sweep priority. Green: worker.run(hooks=), HOOK_TIMEOUT_S 30 s, `stop` raced against the start sweep and each hook, `_RUNNING` cleared in the finally; queue: the idempotency key computed inside the wrapper's try, the lost-run log names the failed step (count or re-enqueue), sweep enqueues guarded (`_sweep_defer`), the reconcile's unknown-kind `dead` removed. Round 2 (40900db): one test short of approve — the production default `hooks=None` had no test; added [unit] `start_hooks()` equals search's and pipeline's `on_worker_start` in KIND_MODULES order (empty for no modules) and [db] `run` without `hooks` awaits the declared hooks once; HOOK_TIMEOUT_S in `bounds` with its limit; `_unless_stopped` also cancels its task in the finally; a start sweep that fails while `stop` is set returns 0. Round 3 (6eeb576): VERDICT approve. Its items applied: a test where the start sweep sets `stop` and then raises (`run` returns 0; kills M36); a hook that cancels itself counts as a stop only when `stop` is set, so the worker still serves (FR-EVENTS-1 failure isolation), with a test. Paired amendment (2026-11-23, V/compile-ui, for SRV-PIPELINE FR-PIPELINE-16, asked by the coordinator after that spec's review round 2 approve on 08534df): FR-EVENTS-17 `dead_error_code_of`, a published read of `job_keys.error_code` so SRV-PIPELINE does not query the table; no write or behaviour of this module changes. Paired change 2026-11-24 (SRV-OBS, ADR-0032 accepted): FR-EVENTS-18 (key_rows_of, recent_keys_of, revision jobs_0002 with one index) and FR-EVENTS-19 (the `trace` task kwarg, the job span around the run, `reader.obs.jobs` in KIND_MODULES); reviewed in SRV-OBS's code review. Paired change from SRV-FRESH (2026-11-23, reviewed with SRV-FRESH's code; merged into V/slice-integration 2026-11-24): KIND_MODULES appends `reader.freshness.jobs` after `reader.obs.jobs` (kinds `freshness.scan`, `freshness.web`; no start hook); the declared-list test takes it; no behaviour of this module changed. Management code-review fix (V/manage-fix-srv, 2026-11-24, B2): the audit `material` id rule is SRV-CONFIG FR-CONFIG-18's own (the former slug pattern refused valid reader.yaml ids such as `Bashir`, so renaming or deleting them failed with a bare 500); FR-EVENTS-30 states that a refused row answers 500 `audit_refused` with the reason logged only. Code review round 2 (V/manage-fix2, 2026-11-24): `audit_actions` gains `self.credential_add` (kind user, id uuid, detail [pid]), written by SRV-AUTH FR-AUTH-6's register verify in its own transaction; the material id rule follows FR-CONFIG-18's refusal of `.` and `..` (test_audit.py's id table gains both). Revision for ADR-0039 B7b (V.kl-deploy-judge-lane, 2026-11-26): lanes, judge_requests, collectors, reserved periodic tasks; deep-reviewer (Fable) rounds 1–2 changes, round 3 approve; approved_by agent (end-of-file note). Amendment for ADR-0041 Rework row 1 (V.events-learner-diagnose, 2026-12-04): FR-EVENTS-35 `Jobs.insert_key` on the caller's transaction, deferred by FR-EVENTS-15's sweep; deep-reviewer (Fable) round 1 changes (the 120 s bound holds only with the main lane's slot free; the last-statement rule restated for handler callers, with no self-enqueue; tests for the held key lock, the enqueue race and the statement time), round 2 approve (ea5fdfff); promoted with test_insert_key_db.py as Red. Green: `Jobs.insert_key` in queue.py; the Red test reformatted for ruff (line length, PT012: the failing caller moved into a local function), no oracle changed. Code review (deep-reviewer, on 77698343): VERDICT approve; its test items applied: the no-advisory-lock count also with the key lock free (kills a try-lock mutant), the repeated insert differs in a non-key arg and the stored args stay the first (kills ON CONFLICT DO UPDATE of args), file-unique key names (HANDLER_RUNS is process-global)."
+review: "deep-reviewer (Fable), 2026-11-20: round 1 changes (procrastinate integration seams); round 2 changes (single-shot jobs, per-key reconcile, non-blocking enqueue, one table); round 3 changes (uniform stall-like rule, commit order, key-row writes last); round 4 approve (three nits applied: increment always with dead in the same transaction, max_attempts = 1 requeue gap, idempotent log filter). Approved with Red after SRV-AUTH merged (2026-11-22). Code review round 1 (2026-11-22): changes — deadline-only timeout, try-lock on the unknown-kind stalled path, real lock and shutdown tests, pattern log masking, wrapper sanitizing; applied with paired tests. Paired change from SRV-INGEST (2026-11-22, reviewed in SRV-INGEST's code review): KIND_MODULES lists `reader.ingest.jobs` (FR-EVENTS-1); FR-EVENTS-12's status read is also exposed as `reader.jobs.queue.job_status_of(conn, kind, key)` for callers without a procrastinate app (SRV-INGEST's routes), and `Jobs.job_status` uses it; no behaviour of this module changed. Integration (V/SRV-TUTOR-impl, 2026-11-23): KIND_MODULES lists ingest, search and tutor. Amendment from SRV-TUTOR (2026-11-23, FR-EVENTS-1): `JobKind.priority`, passed at every defer, bounded below the sweep's priority; tests: the catalog bound (unit), the priority stored on the first enqueue and on a retry, and fetch order (db); reviewed with SRV-TUTOR's code review. Integration (V/slice-integration, 2026-11-23): KIND_MODULES ingest, search, pipeline, tutor (SRV-TUTOR's order). Final code review on 2924dcf (2026-11-23, deep-reviewer): changes, no live correctness bug, untested or unspecified behaviour. Applied on V/SRV-EVENTS-final, spec then tests then code: FR-EVENTS-1 injectable start hooks (`hooks=`), awaited once after the start sweep with `running()` set, failure and a 30 s timeout isolated, idempotent and enqueue-only, `running()` cleared in the finally; FR-EVENTS-15 skips unknown-kind keys (the reconcile's `dead`/`unknown_kind` write removed) and a failing enqueue no longer ends a sweep round; FR-EVENTS-9 a failing start sweep returns 1 and `stop` is observed during the start sweep and hooks; tests for FR-EVENTS-7's unknown-kind `dead` with the lock free, `wrapper_error`, the worker's own re-enqueue after a lost run, `requeue_dead` on a key with no outcome and no job, the stored sweep priority. Green: worker.run(hooks=), HOOK_TIMEOUT_S 30 s, `stop` raced against the start sweep and each hook, `_RUNNING` cleared in the finally; queue: the idempotency key computed inside the wrapper's try, the lost-run log names the failed step (count or re-enqueue), sweep enqueues guarded (`_sweep_defer`), the reconcile's unknown-kind `dead` removed. Round 2 (40900db): one test short of approve — the production default `hooks=None` had no test; added [unit] `start_hooks()` equals search's and pipeline's `on_worker_start` in KIND_MODULES order (empty for no modules) and [db] `run` without `hooks` awaits the declared hooks once; HOOK_TIMEOUT_S in `bounds` with its limit; `_unless_stopped` also cancels its task in the finally; a start sweep that fails while `stop` is set returns 0. Round 3 (6eeb576): VERDICT approve. Its items applied: a test where the start sweep sets `stop` and then raises (`run` returns 0; kills M36); a hook that cancels itself counts as a stop only when `stop` is set, so the worker still serves (FR-EVENTS-1 failure isolation), with a test. Paired amendment (2026-11-23, V/compile-ui, for SRV-PIPELINE FR-PIPELINE-16, asked by the coordinator after that spec's review round 2 approve on 08534df): FR-EVENTS-17 `dead_error_code_of`, a published read of `job_keys.error_code` so SRV-PIPELINE does not query the table; no write or behaviour of this module changes. Paired change 2026-11-24 (SRV-OBS, ADR-0032 accepted): FR-EVENTS-18 (key_rows_of, recent_keys_of, revision jobs_0002 with one index) and FR-EVENTS-19 (the `trace` task kwarg, the job span around the run, `reader.obs.jobs` in KIND_MODULES); reviewed in SRV-OBS's code review. Paired change from SRV-FRESH (2026-11-23, reviewed with SRV-FRESH's code; merged into V/slice-integration 2026-11-24): KIND_MODULES appends `reader.freshness.jobs` after `reader.obs.jobs` (kinds `freshness.scan`, `freshness.web`; no start hook); the declared-list test takes it; no behaviour of this module changed. Management code-review fix (V/manage-fix-srv, 2026-11-24, B2): the audit `material` id rule is SRV-CONFIG FR-CONFIG-18's own (the former slug pattern refused valid reader.yaml ids such as `Bashir`, so renaming or deleting them failed with a bare 500); FR-EVENTS-30 states that a refused row answers 500 `audit_refused` with the reason logged only. Code review round 2 (V/manage-fix2, 2026-11-24): `audit_actions` gains `self.credential_add` (kind user, id uuid, detail [pid]), written by SRV-AUTH FR-AUTH-6's register verify in its own transaction; the material id rule follows FR-CONFIG-18's refusal of `.` and `..` (test_audit.py's id table gains both). Revision for ADR-0039 B7b (V.kl-deploy-judge-lane, 2026-11-26): lanes, judge_requests, collectors, reserved periodic tasks; deep-reviewer (Fable) rounds 1–2 changes, round 3 approve; approved_by agent (end-of-file note). Amendment for ADR-0041 Rework row 1 (V.events-learner-diagnose, 2026-12-04): FR-EVENTS-35 `Jobs.insert_key` on the caller's transaction, deferred by FR-EVENTS-15's sweep; deep-reviewer (Fable) round 1 changes (the 120 s bound holds only with the main lane's slot free; the last-statement rule restated for handler callers, with no self-enqueue; tests for the held key lock, the enqueue race and the statement time), round 2 approve (ea5fdfff); promoted with test_insert_key_db.py as Red. Green: `Jobs.insert_key` in queue.py; the Red test reformatted for ruff (line length, PT012: the failing caller moved into a local function), no oracle changed. Code review (deep-reviewer, on 77698343): VERDICT approve; its test items applied: the no-advisory-lock count also with the key lock free (kills a try-lock mutant), the repeated insert differs in a non-key arg and the stored args stay the first (kills ON CONFLICT DO UPDATE of args), file-unique key names (HANDLER_RUNS is process-global). Stage-2 event half (V/events-notify, 2026-12-07): deep-reviewer (Fable) rounds 1-4 changes (blocking 4, 6, 3, 2), round 5 approve (rounds 5-8 under the owner's standing permission while blocking counts fall); promoted with its Red tests."
 
 paths:
   - server/src/reader/jobs/**
   - server/tests/jobs/**
+  - server/src/reader/events/**
+  - server/tests/events/**
+  - web/src/events/**
 
 # System tables (SRV-AUTH INV-AUTH-8 reads `system: true` entries from every spec; a `*` entry is a prefix match).
 tables:
@@ -68,6 +71,7 @@ tables:
   "procrastinate_*": { system: true, columns: "procrastinate 3.12.0's own schema (its shipped Alembic chain)" }
   audit_log: { system: true, columns: "id bigint GENERATED ALWAYS AS IDENTITY pk, at timestamptz, actor_id uuid (no FK), action text, object_kind text, object_id text, detail jsonb; trigger refuses UPDATE, DELETE, TRUNCATE (FR-EVENTS-30)" }
   judge_requests: { owner_id: true, columns: "request_id uuid pk, owner_id → users.id on delete cascade, line, run_id, run_cap_usd, lesson_id null, daily_budget_usd null, input_sha256, created_at default now(), deadline, query text, cards jsonb, pack_ids text[] (FR-EVENTS-33; jobs_0004)" }
+  events: { owner_id: true, columns: "id bigint GENERATED ALWAYS AS IDENTITY pk, pos bigint null unique (drawn at commit), owner_id → users.id on delete cascade, kind text (3..64), payload jsonb object, trace text null, created_at default statement_timestamp(); sequence events_pos_seq CACHE 1; index (owner_id, pos); update guard and the deferred events_commit trigger (FR-EVENTS-41, -43; events_0001)" }
 
 normative:
   - id: REF-EVENTS-1
@@ -91,6 +95,15 @@ normative:
   - id: REF-EVENTS-7
     title: "Docker Compose — `docker compose stop` default timeout 10 s before SIGKILL"
     url: https://docs.docker.com/reference/cli/docker/compose/stop/
+  - id: REF-EVENTS-8
+    title: "PostgreSQL 18 source, src/backend/access/transam/xact.c CommitTransaction: AfterTriggerFireDeferred, then ProcArrayEndTransaction, then ResourceOwnerRelease(RESOURCE_RELEASE_LOCKS)"
+    url: https://github.com/postgres/postgres/blob/REL_18_STABLE/src/backend/access/transam/xact.c
+  - id: REF-EVENTS-9
+    title: "WHATWG HTML Living Standard — Server-sent events (event stream format, `id`, `retry`, Last-Event-ID)"
+    url: https://html.spec.whatwg.org/multipage/server-sent-events.html
+  - id: REF-EVENTS-10
+    title: "PostgreSQL 18 — NOTIFY (delivered at commit; payload < 8000 bytes) and CREATE TRIGGER (CONSTRAINT, DEFERRABLE INITIALLY DEFERRED)"
+    url: https://www.postgresql.org/docs/18/sql-notify.html
 
 # Numbers used below, each with its kind. "structural" = chosen to bound behaviour, with the reason; not measured.
 bounds:
@@ -108,6 +121,14 @@ bounds:
   - { name: judge request grace, value: "60 s past `deadline`", kind: "initial value (ADR-0039 B7b): the collectors delete a `judge_requests` row older than its deadline plus this" }
   - { name: judge key retention, value: "1 day after finish", kind: "initial value (ADR-0039 B7b, decision 21): `job_keys` rows of kinds with `key_retention_s`, and their terminal procrastinate jobs; a request-id key is never reused" }
   - { name: collector period, value: "every minute", kind: "structural: cron granularity, as the sweep" }
+  - { name: event payload size, value: "4,096 bytes of canonical JSON", kind: "structural: payloads carry ids, counts, codes and short strings (FR-EVENTS-40, -42; the habit cue kinds carry their owner's `place` and `stack`, at most 120 characters each), far below; a habit payload at the maximum is about 3.1 KB, since `_json_text` uses `json.dumps` with `ensure_ascii` (a character outside the BMP is 12 bytes); also below NOTIFY's 8,000-byte payload limit, though the payload is not notified" }
+  - { name: SSE heartbeat and re-read, value: "15 s", kind: "structural: below common proxy idle timeouts (Caddy has none by default); bounds the latency when a NOTIFY is lost" }
+  - { name: SSE session re-check, value: "60 s", kind: "structural: a revoked session stops receiving within a minute" }
+  - { name: SSE batch, value: "200 events per read", kind: "structural: one read stays small; the stream loops until drained" }
+  - { name: SSE streams per user per api process, value: 8, kind: "structural: a few tabs; each stream holds no database connection between reads" }
+  - { name: SSE retry hint, value: "3,000 ms", kind: "structural: EventSource reconnect delay" }
+  - { name: dev.sleep seconds, value: "1..120", kind: "structural: the live kill test needs tens of seconds" }
+  - { name: dev.sleep timeout_s, value: "180 s", kind: "structural: above the 120 s maximum sleep" }
 
 requirements:
   - id: FR-EVENTS-1
@@ -127,6 +148,9 @@ requirements:
       2026-12-05, appends `reader.learner.jobs` last, with `learner.diagnose` and `learner.idle` on queue `learner`,
       served by the main lane; SRV-GOAL, paired change 2026-12-06 (S6.SRV-GOAL, FR-GOAL-9, -18), appends
       `reader.goal.jobs` last, with `goal.turn` and `goal.sweep` on queue `goal`, served by the main lane).
+      Integration note 2026-12-08 (wave5 merge of A2/A5/A6/A7/A8): the declared catalog also holds SRV-PIPELINE's
+      `pipeline.sectors` (FR-PIPELINE-34, queue `pipeline`, after `pipeline.verify`); the declared-list test takes it.
+      B4 wiring (2026-12-08, FR-EVENTS-51): `KIND_MODULES` appends `reader.habit.jobs` after `reader.notify.jobs`.
       Paired SRV-AGENT/SRV-PIPELINE amendment:
       a handler may
       (a) append spend rows through SRV-AGENT's ledger, which opens its own connection and commits at once (append-only,
@@ -560,8 +584,9 @@ requirements:
       bound with the main lane's wait while the main lane is free to run `jobs.judge_gc`.
       `jobs.judge_gc` on the sweep queue (main lane): (1) the same delete as `judge_reap`'s step 1 (idempotent;
       covers a lane that is down); (2) FR-EVENTS-11's retention: delete the `job_keys` rows of kinds with
-      `key_retention_s` past it, and the same kinds' terminal procrastinate jobs through
-      `JobManager.delete_old_jobs(nb_hours=24, queue="judge", include_failed=True, include_cancelled=True,
+      `key_retention_s` past it, and the terminal procrastinate jobs older than 24 h of every queue whose kinds
+      all set `key_retention_s` (FR-EVENTS-48: today `judge` and SRV-NOTIFY's `notify`) through
+      `JobManager.delete_old_jobs(nb_hours=24, queue=<that queue>, include_failed=True, include_cancelled=True,
       include_aborted=True)`; (3) the periodic tasks' own `succeeded` rows on the sweep queue older than 24 h,
       through `delete_old_jobs(nb_hours=24, queue=<sweep queue>)` (succeeded only, so failures stay visible); (4)
       call SRV-AGENT's `judges.expire(conn)` (recorded `judge.find` outputs past their retention, FR-AGENT-20).
@@ -623,6 +648,262 @@ requirements:
       - "add to test_insert_key_db.py [db]: with `insert_key` uncommitted, a concurrent `enqueue` of the same key is still pending after 0.5 s; after the caller commits it returns `queued`, with one row and one todo job, and an aged sweep then defers nothing more; after a rollback instead, it returns `queued` on its own row"
       - "add to test_insert_key_db.py [db]: after `pg_sleep(0.2)` inside the caller's transaction, the row's `updated_at` is later than that transaction's `now()` (statement_timestamp, not the transaction start)"
 
+  - id: FR-EVENTS-40
+    text: >-
+      **Event registry, as data.** An `EventKind` record has `name` (`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`, at most
+      64 characters), `payload` (a Pydantic model with `extra="forbid"`) and `notify` (bool, default false: whether
+      SRV-NOTIFY may deliver it). `reader.events.registry.EVENT_MODULES` (module `reader.events.registry`; `load_registry`, `registry()`, `EventKind`
+      and `EventError` are its names, `EventKind` also importable from `reader.events`) is the declared list of modules that export
+      `EVENT_KINDS: tuple[EventKind, ...]`; this revision lists `reader.events.dev` (`dev.ping` {nonce: str},
+      `dev.slept` {nonce: str, attempts: int}) and `reader.notify.events` (SRV-NOTIFY FR-NOTIFY-16). The modules are
+      imported inside `load_registry`, never at import time of `reader.events`, so a kind module may import
+      `EventKind` from `reader.events` without a cycle. `load_registry(modules=EVENT_MODULES)` builds a `Registry`
+      (a mapping by name, in declaration order; `registry()` caches the integrated one) and refuses, with
+      `EventError(code)`: a duplicate name (`event_kind_duplicate`), a bad name (`event_kind_name`), two names with
+      the same generated type name (FR-EVENTS-47's `Pascal`, `event_kind_collision`), a payload model without
+      `extra="forbid"` (`event_payload_not_forbid`), a payload field typed `Secret` at any depth
+      (`secret_in_payload`, FR-EVENTS-10's predicate), and a field whose type is outside the generator's set
+      (`event_payload_type`). The set: a scalar `str`, `int`, `bool`, `uuid.UUID` or a `Literal` of strings;
+      `list[S]` of a scalar S; `X | None` of a scalar or such a list. An `int` value outside ±(2^53 − 1) is refused
+      by `append` (`event_payload_invalid`), so TypeScript's `number` holds it exactly. No float (payloads carry ids, counts,
+      codes and short strings), no nested model, no list of lists. [unit]
+  - id: FR-EVENTS-41
+    text: >-
+      **The `events` table.** Revision `events_0001` under `server/src/reader/events/migrations/`, branch label
+      `events`, `down_revision` None, `depends_on = "0001_auth"` (SRV-AUTH's `users`), creates
+      `events(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, pos bigint NULL UNIQUE, owner_id uuid NOT NULL
+      REFERENCES users(id) ON DELETE CASCADE, kind text NOT NULL CHECK (char_length(kind) BETWEEN 3 AND 64), payload
+      jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object'), trace text NULL, created_at timestamptz NOT NULL
+      DEFAULT statement_timestamp())`, the sequence `events_pos_seq`, the index `events_owner_pos (owner_id, pos)`,
+      a BEFORE UPDATE trigger that refuses every update except FR-EVENTS-43's (`pos` from NULL to a value, every
+      other column unchanged), and FR-EVENTS-43's deferred trigger. `events_pos_seq` is `CACHE 1` and only that
+      trigger calls `nextval` on it (a cache above 1 would hand out positions out of commit order across sessions).
+      Deletes are allowed: a user row deleted by any path takes its events (cascade); while events exist they count
+      as the user's data in SRV-AUTH FR-AUTH-40's `owns_data`, as every owner table does. Its downgrade drops the
+      table, both triggers, their functions and the sequence. The `events` branch head is `events_0001` (the
+      migration-heads test checks it). [db]
+  - id: FR-EVENTS-42
+    text: >-
+      **Append on the caller's transaction.** `reader.events.append(conn, kind, payload, *, owner_id) -> int` checks,
+      before any statement, raising `EventError`: the kind is in the registry (`event_kind_unknown`); `payload` (a
+      mapping or the kind's model; an instance is dumped and revalidated, as `Jobs._validate` does) contains no
+      `Secret` instance (`secret_in_payload`) and validates against the kind's model in Pydantic's strict JSON mode
+      (`model_validate_json` of the JSON-encoded mapping, `strict=True`: `"2"` is not an int, a UUID string is a
+      UUID; `event_payload_invalid`); no int is outside ±(2^53 − 1) (`event_payload_invalid`, FR-EVENTS-40); no
+      string in the validated model holds U+0000 or a lone
+      surrogate (`event_payload_invalid`: jsonb or UTF-8 would refuse it at the INSERT); no string leaf of the
+      stored form contains, as a substring, a resolved secret value this process holds (`secret_in_payload`,
+      FR-EVENTS-10's check with the same values: every `Jobs` the process builds adds its `secret_values` to a
+      process-wide set in `reader.events` at construction, a union that never shrinks, so the api and each worker
+      lane check exactly what their `enqueue` checks; a process that built no `Jobs` checks none; tests clear the
+      set through `reader.events.payload.reset_secret_values()`); the stored form is at most 4,096 bytes as canonical JSON (FR-EVENTS-2's form,
+      `event_payload_too_large`). The stored form is `model_dump(mode="json")` of the validated model: every field
+      is present, defaults included. A refusal executes no statement, so the caller's transaction stays usable
+      (an `owner_id` with no user is not checked before: the foreign key then aborts the caller's transaction).
+      It then executes exactly one statement on `conn`, the caller's open transaction: `INSERT INTO events
+      (owner_id, kind, payload, trace) … RETURNING id`, with `trace` SRV-OBS's `current_traceparent()` (None outside
+      a span), and returns the id. It never commits, rolls back, opens a connection or takes a lock itself. The
+      event commits or rolls back with the caller's state change (INV-EVENTS-10). A job handler appends on the
+      run's connection, so a run's events commit with its outcome and a rolled-back run leaves none (FR-EVENTS-4,
+      amended: a handler may open and release or roll back its own SAVEPOINTs, `conn.begin_nested()`, on the run's
+      connection; it still never commits or rolls back the run's transaction);
+      the run's outcome write, its last statement, then commits behind FR-EVENTS-43's lock wait, so INV-EVENTS-7's
+      "one statement plus a commit" bound for a waiter on that key row includes that wait.
+      **Published reads** (as FR-EVENTS-17 for `job_keys`; no other module queries `events`):
+      `event_of(conn, event_id, *, committed=True) -> EventRow | None` and `newest_of(conn, owner_id, kind) -> EventRow | None`,
+      where `EventRow = (id, pos, owner_id, kind, payload, created_at)`. Amendment 2026-12-08 (A1 review, blocking 5;
+      V/events-notify): `event_of` with `committed=False` reads the caller's own transaction, uncommitted rows included,
+      so SRV-NOTIFY's fan-out (FR-NOTIFY-10, FR-NOTIFY-11) reads its event through the published read rather than
+      querying `events`; such a row has `pos = None` (`EventRow.pos` is `int | None`). The default `committed=True`
+      is FR-EVENTS-42's published read as before: a committed row only, `pos` set. No other behaviour changes.
+  - id: FR-EVENTS-43
+    text: >-
+      **Position at commit.** A constraint trigger `events_commit AFTER INSERT ON events DEFERRABLE INITIALLY
+      DEFERRED FOR EACH ROW` runs at the inserting transaction's commit: it takes `pg_advisory_xact_lock(1380205910,
+      1)` (the two-int4 form, namespace "RDEV"; no other module uses it, and it cannot meet SRV-EVENTS' one-bigint key
+      locks or SRV-AUTH's "RDMG" namespace, REF-EVENTS-6), sets the row's `pos` to `nextval('events_pos_seq')` with
+      `UPDATE … WHERE id = NEW.id AND pos IS NULL`; when that updates no row it returns quietly (no `pos`, no
+      notify) if the row no longer exists (inserted and deleted in the same transaction, e.g. by a cascade from
+      its user) and raises (rolling the transaction back) if it exists with a `pos` already set; otherwise it calls `pg_notify('reader_events', owner_id::text)`, which PostgreSQL delivers after the commit
+      (REF-EVENTS-10). The trigger function runs with `lock_timeout = 10s` (a function-level setting): a commit that
+      waits longer for the lock fails and rolls its state change back (a holder holds it only from its own trigger
+      to the end of its commit, milliseconds); a deadlock detected there (40P01) rolls back the same way. Several events of one transaction take positions in insertion order. Because the lock is
+      released only after the transaction is visible (REF-EVENTS-8), positions are visible in increasing order: when
+      an event with `pos` p is visible to a snapshot, every committed event with a lower `pos` is too
+      (INV-EVENTS-11). A rolled-back transaction leaves holes in `pos`, never a reordering. No caller may `SET
+      CONSTRAINTS … IMMEDIATE` on a transaction that appends (it would hold the lock from that point to commit;
+      still correct, only slower); a source scan of `server/src` finds no `SET CONSTRAINTS`. Readers select only on
+      `pos`; a row whose `pos` is NULL is never visible to another transaction, and no committed row has a NULL
+      `pos`.
+  - id: FR-EVENTS-44
+    text: >-
+      **SSE stream.** `GET /api/events` (`session`), in `reader.events.routes` (SRV-AUTH ROUTERS, paired; `ROUTES`, and the
+      session re-check interval `SESSION_RECHECK_S` = 60 s, a module constant the tests may lower), answers
+      `200 text/event-stream; charset=utf-8` with `Cache-Control: no-store` and `X-Accel-Buffering: no`, first
+      writes `retry: 3000`, then `id: <start>` and a blank line (an SSE message with no data: it fires no event but
+      sets the client's last event id, REF-EVENTS-9, so a reconnect before the first event resumes from the start
+      instead of the head at that time), then streams the signed-in user's events, and nobody else's, in increasing
+      `pos`. The start: a `Last-Event-ID` header matching `^[0-9]{1,19}$` (ASCII digits) with value n < 2^63 starts
+      after `min(n, head)`, where head is `max(pos)` over the caller's own events (0 when none; per owner, so the
+      ids a learner sees do not show the instance's event rate; gap-free all the same, because any event that
+      becomes visible later has a `pos` above every visible one, FR-EVENTS-43) read when the stream opens (n
+      above the head happens only after the database was restored to an earlier point; the stream then resumes at
+      the head instead of skipping events until `pos` passes n); any other non-empty value → 400
+      `last_event_id_invalid` before the stream opens; absent or empty starts after the head. Each event is one SSE
+      message: `id: <pos>`, `event: <kind>`, `data: <compact JSON {"id", "pos", "kind", "payload", "created_at"
+      (ISO 8601 UTC)}>` (`id` is the events row id, the value FR-NOTIFY-12 answers) and a blank line
+      (REF-EVENTS-9). Opening, in this order: ensure the process-wide listener runs (one connection holding `LISTEN
+      reader_events`, opened when the process's first stream starts, closed when its last stream ends), register
+      the stream's wake flag for its owner, read the head, then read events. Each read first clears the wake flag,
+      then runs `SELECT … WHERE owner_id = :me AND pos > :after ORDER BY pos LIMIT 200` and repeats until fewer than
+      200 rows return; then it waits until its flag is set (a notification for its owner) or 15 s pass. After each
+      15 s wait it writes a comment line `: keepalive` and reads again, and restarts the listener when it is dead,
+      so a lost notification or a dead listener delays an event by at most 15 s. Every 60 s the stream re-checks
+      its session (SRV-AUTH's `session_user`) and ends when it no longer authenticates. A user holds at most 8
+      streams per api process (the 9th → 429 `too_many_streams`); a stream's slot is freed when its generator ends:
+      on a disconnect seen by the server (at the latest at the next keepalive write), the session check, a
+      database failure, or the server stopping: the api's uvicorn runs with `timeout_graceful_shutdown=5` (SRV-AUTH
+      paired line in serve/main.py; it applies to every request, so any request still running 5 s after a stop,
+      an upload included, is cancelled), after which it cancels open streams, so `docker compose stop api` (10 s,
+      REF-EVENTS-7) ends cleanly with the listener closed and the lifespan shutdown run. No database connection is
+      held between reads. The stream's request is one long SERVER span of SRV-OBS's middleware (accepted: one span
+      per stream). Ids are JSON numbers; positions and ids stay below 2^53 for the life of a v1 instance (at 1
+      event per second that is 285 million years), so the web parses them exactly. A database failure during a read ends the
+      stream (the client resumes with `Last-Event-ID`). The route logs one line at open and one at close: user id,
+      start pos, events sent, reason; never a payload. A client note for the web: EventSource does not reconnect
+      after a 401, 429 or 503 answer; it reconnects after a stream that ended.
+  - id: FR-EVENTS-45
+    text: >-
+      **Dev routes, for the stage-2 live check** (in `reader.events.routes`). They serve only a loopback instance's
+      owner: without a session the dispatcher answers 401 `unauthenticated` as for any `session` route; with a
+      session, when SRV-AUTH's `rp_id` is not `localhost` or the caller's role is not `owner`, each answers 404
+      `not_found` (the body of an unknown route; the same localhost precedent as FR-AUTH-23, ADR-0031). A nonce is
+      `^[A-Za-z0-9_-]{1,64}$`. `POST /api/dev/ping` (`session`) with an optional `{nonce}` (a body with another key
+      or a bad nonce → 400 `body_invalid`; absent → a random 16-hex nonce) appends `dev.ping` {nonce} for the caller
+      in its own transaction, commits, and answers 201 `{id, pos, nonce}` (pos read after the commit). `POST
+      /api/dev/sleep` (`session`) with exactly `{seconds: int 1..120, nonce}` (both required, else 400
+      `body_invalid`) enqueues `dev.sleep` {owner_id, nonce, seconds} through the api's `Jobs` (FR-EVENTS-3) and
+      answers 202 `{result, key}` (`result` = the enqueue result's kind). `GET /api/dev/sleep/{nonce}` (`session`;
+      a bad nonce → 400 `body_invalid`) answers 200 `{status, slept}`: `status` is FR-EVENTS-12's `job_status_of`
+      for the key, `slept` the number of the caller's `dev.slept` events with that nonce. [db]
+  - id: FR-EVENTS-46
+    text: >-
+      **The `dev.sleep` job kind.** `reader.jobs.dev` (KIND_MODULES' integrated order ends `reader.goal.jobs`,
+      `reader.jobs.dev`, `reader.notify.jobs`) declares `dev.sleep` with args
+      `{owner_id: UUID, nonce: str, seconds: int 1..120}`, key `[owner_id, nonce]`, queue `dev` (the main lane),
+      max_attempts 3, timeout_s 180, no transient exceptions. Its handler awaits `asyncio.sleep(seconds)` (a
+      cancellation ends it), then appends `dev.slept` {nonce, attempts: the context's attempt count} on the run's
+      connection. While it sleeps it holds the main lane's single slot (FR-EVENTS-9): other main-lane jobs, the
+      sweep included, wait up to 120 s. So a run killed mid-sleep leaves no event (its transaction never commits), the sweep counts the
+      stall and re-enqueues (FR-EVENTS-7), and the key ends `succeeded` with exactly one `dev.slept` event for the
+      nonce (INV-EVENTS-2), within the recovery bound. The kind is in every process's catalog; only
+      FR-EVENTS-45's gated route enqueues it. [db]
+  - id: FR-EVENTS-47
+    text: >-
+      **TypeScript event types, generated.** `python -m reader.events.typegen --write` (module `reader.events.typegen`; `main(argv)` returns the exit code and
+      `generate(registry=None)` renders the integrated registry when `registry` is None, else the given one, the
+      keyword the mapping tests use; run from `server/`) writes
+      `web/src/events/types.ts` from the registry; `--check` exits 1 when the file differs, and `generate()` returns
+      the text. The file starts with a header naming the generator and "do not edit"; then, in registry order, one
+      `export interface <Pascal(name)>Payload` per kind (`Pascal` splits the name on `.` and `_` and capitalizes
+      each part: `dev.ping` → `DevPingPayload`; fields in model order, every field required because the stored form
+      holds every field, FR-EVENTS-42; `str`/`UUID` → `string`, `int` → `number`, `bool` → `boolean`,
+      `Literal["a","b"]` → `'a' | 'b'`, `list[S]` → `S[]` (`(S)[]` when S is a union), `X | None` → `X | null`; a
+      payload with no field → `Record<string, never>`), `export type EventKind` (the union of names), `export const
+      EVENT_KINDS` (the names, `as const`), and `export type ReaderEvent`, the union over kinds of `{ id: number;
+      pos: number; kind: '<name>'; payload: <Payload>; created_at: string }`. The output
+      is deterministic (same registry, same bytes; LF line ends, final newline). [unit] the committed file equals
+      `generate()`; the type mapping per case; web `npm run typecheck` compiles it.
+  - id: FR-EVENTS-48
+    text: >-
+      **Retention of short-lived queues** (amends FR-EVENTS-34 step 2). `jobs.judge_gc` deletes terminal
+      procrastinate jobs older than 24 h (`delete_old_jobs(nb_hours=24, queue=q, include_failed=True,
+      include_cancelled=True, include_aborted=True)`) on every queue `q` whose kinds all set `key_retention_s` (the
+      catalog decides: today `judge`, SRV-NOTIFY's `notify` and `habit`, FR-EVENTS-51: both habit kinds set `key_retention_s`), instead of on `judge` only. The 24 h is fixed,
+      independent of each kind's `key_retention_s`. `jobs.judge_gc` stays registered only when the catalog holds
+      `judge.find` (FR-EVENTS-34; the integrated catalog does). FR-EVENTS-34's text is edited to match on
+      promotion. [db] Its test: server/tests/jobs/test_judge_requests_db.py,
+      `test_gc_deletes_old_terminal_jobs_on_every_all_retention_queue`.
+  - id: FR-EVENTS-49
+    text: >-
+      **The `notify` lane** (amends FR-EVENTS-9 and INV-EVENTS-9). Reason: ADR-0025 (accepted) rules 4 and 5 forbid
+      the main worker, which runs agent stages, to hold the bot token or reach the internet, so SRV-NOTIFY's jobs
+      may not run on the main lane; which service runs this lane is ADR-0048's decision (proposed), not this
+      requirement's. `LANES` gains `notify`:
+      queues exactly `notify`, concurrency 1 (pool 5), no start sweep and no sweep queue, start hooks: none.
+      Amended FR-EVENTS-9: the main lane serves every catalog queue that no other lane claims (today all but `judge`
+      and `notify`), plus the sweep queue. Amended INV-EVENTS-9: a job on a claimed queue is fetched only by the
+      lane that claims it, a job on any other queue only by `main`; `main` and `notify` run at most one job at a
+      time, `judge` at most 4. Reserved queues (FR-EVENTS-9's `queue_reserved`, generalized as data
+      `RESERVED_QUEUES`): `judge` takes only `judge.find`, `notify` only `notify.deliver` and `notify.pump`, so no
+      other code runs in the process that holds the notification secrets. **Periodic ticks**: a kind's
+      `<kind>.tick` task (FR-EVENTS-32) sits on the kind's own queue when a lane other than `main` claims that
+      queue, else on the sweep queue as before; so `notify.pump.tick` runs on the notify lane whatever the main lane
+      is doing (as `jobs.judge_reap` on `judge`). Stalls: the main lane's sweep still covers stalled jobs and unjobbed
+      keys of every queue (FR-EVENTS-7, -15), so a stalled `notify` job is recovered within the recovery bound plus
+      the main lane's current job (up to about an hour behind `search.embed`): a `doing` job of a killed lane keeps
+      its key's procrastinate lock, so the pump's new job for that key cannot start before the sweep finishes the
+      stalled one. Accepted for notifications (a late message, never a lost or duplicated row); the judge lane has
+      its own reaper because its waiter is synchronous. `reader-server --role worker --lane` takes its choices
+      from `LANES` (SRV-AUTH paired line). The worker process of a lane passes to `run` every resolved secret it
+      holds; for the `notify` lane that includes SRV-NOTIFY's channel secrets, which it resolves at start
+      (FR-NOTIFY-17; SRV-AUTH paired line: `_run_worker` calls `reader.notify.config.serving_secrets` when the
+      lane's queues include `notify`). Until a service runs this lane (OPS-DEPLOY, after ADR-0048), `notify` jobs and
+      `notify.pump.tick` stay queued and run nowhere: one `todo` tick at most (its `queueing_lock`), no pump keys.
+      [unit] test_lanes.py: three lanes, their queues for the integrated catalog, pools 5, 8, 5, hooks, the
+      `notify` reservation, the tick queue of a claimed and of an unclaimed queue; [db] test_lanes_db.py: a
+      `notify`-queue stub job runs only on a notify-lane worker and stays `todo` with only main and judge running;
+      with the main lane held by a long stub job, one real tick runs a periodic kind on the notify lane.
+  - id: FR-EVENTS-50
+    text: >-
+      **Event kinds of the emitters.** `EVENT_MODULES` (FR-EVENTS-40) appends, after `reader.notify.events`, the modules
+      `reader.ingest.events`, `reader.pipeline.events` and `reader.habit.events`, each exporting `EVENT_KINDS` in this
+      order. Every payload field is in the generator's set (FR-EVENTS-40, -47); none is a float or a nested model.
+      `ingest.upload_state` (notify false): {upload_id: UUID, state: Literal["queued", "claimed", "converting",
+      "sending", "received", "failed"], pages_done: int | None, pages_total: int | None}.
+      `pipeline.stage_done` (notify false): {run_id: UUID, lesson_id: UUID, step: int, stage: str}.
+      `pipeline.g1_waiting` (notify true): {course_id: UUID, proposal_id: UUID}.
+      `pipeline.g2_waiting` (notify true): {course_id: UUID, lesson_id: UUID, run_id: UUID}.
+      `habit.daily_cue` and `habit.missed_day` (notify true), the same shape: {course_id: UUID, day: str
+      (`date.isoformat()`, "YYYY-MM-DD"), plan: Literal["normal", "two_minute"], minutes: int | None, cue_time: str
+      ("HH:MM"), place: str, stack: str | None, until: str (the cue window's end, an ISO 8601 UTC instant,
+      SRV-HABIT FR-HABIT-10)}.
+      Names follow the dotted rule of FR-EVENTS-40. ADR-0010's illustrative `daily_cue`, `missed_day` and
+      `gate_waiting` become the names above. The gate is split into `pipeline.g1_waiting` and `pipeline.g2_waiting`
+      because their payloads differ and a learner may mute one gate without the other (FR-NOTIFY-8's `events`
+      filter is per kind). No kind is added for a publish: SRV-PIPELINE's `signals.published` stays a no-op
+      (the web needs no wake-up for it: the publish answer already re-reads). No kind is added for a failed
+      compile step or a dead import key either: the web polls a run's or an upload's status while it is not
+      terminal (it refetches on every SSE event, on every reconnect and every 15–30 s; WEB track B2's contract).
+      The integrated registry lists, in order: dev.ping, dev.slept, notify.test, notify.linked, ingest.upload_state,
+      pipeline.stage_done, pipeline.g1_waiting, pipeline.g2_waiting, habit.daily_cue, habit.missed_day. Generated
+      TypeScript names (FR-EVENTS-47): `IngestUploadStatePayload`, `PipelineStageDonePayload`,
+      `PipelineG1WaitingPayload`, `PipelineG2WaitingPayload`, `HabitDailyCuePayload`, `HabitMissedDayPayload`.
+    tests_planned:
+      - "change server/tests/events/test_registry.py [unit]: the integrated registry's names in the order above; each new kind's notify flag; the payload of each validates in strict mode and refuses an extra field and a float; the Pascal names are distinct (FR-EVENTS-40's collision rule) and equal the generated names above; FR-EVENTS-47's typegen output for the new kinds equals the committed web/src/events/types.ts after regeneration; a habit payload with a place and a stack of SRV-HABIT's maximum length (120 characters each, 4-byte characters) is under 4,096 bytes"
+  - id: FR-EVENTS-51
+    text: >-
+      **Habit cue jobs.** `KIND_MODULES` (FR-EVENTS-1) appends `reader.habit.jobs` after `reader.notify.jobs`. Its kinds
+      are `habit.cues` (periodic every 5 minutes, tick task `habit.cues.tick`, queue `habit`) and `habit.send_cue`
+      (queue `habit`), specified in SRV-HABIT FR-HABIT-11. Both have `priority` 100 (as `tutor.answer` and
+      `goal.turn`; the tick task itself runs at SWEEP_PRIORITY, queue.py's `_register_periodic`) and
+      `key_retention_s` 86,400, so FR-EVENTS-48 collects the `habit` queue's terminal jobs (its kinds all set it;
+      FR-EVENTS-48's "today" list becomes `judge`, `notify` and `habit`) and FR-EVENTS-11 their `job_keys` rows
+      (about 288 `habit.cues` keys a day). `habit` is not a claimed queue: the main lane serves it (FR-EVENTS-49),
+      and it is not a reserved queue; the `notify` lane stays reserved for `notify.*`. **Wait bound** (as SRV-HABIT
+      FR-HABIT-11): procrastinate fetches by priority, then id, so a due cue is sent within the main lane's running
+      job plus one tick period: at most 5 minutes until the next tick, whose task (at SWEEP_PRIORITY) and the
+      `habit` jobs it starts (priority 100) wait behind the running job only (at most 3,600 s today:
+      `search.embed` and `pipeline.verify`, `timeout_s` 3,600) and behind priority-100 jobs queued before them,
+      never behind queued priority-0 jobs (compile stages, embeds); that is under SRV-HABIT's 120-minute cue
+      window. "Sent" means the cue row and its event commit; the Telegram message follows within one pump period
+      (SRV-NOTIFY FR-NOTIFY-19). The tick's queueing lock keeps at most one `habit.cues.tick` queued. `habit.cues.tick`
+      is a reserved periodic name (FR-EVENTS-15) and is never cancelled by the sweep.
+    tests_planned:
+      - "change server/tests/jobs/test_jobs_unit.py [unit]: the declared kind list gains habit.cues and habit.send_cue after the notify kinds, each with priority 100 and key_retention_s 86400; the start-hook list is unchanged (habit has no on_worker_start); habit.cues.tick is reserved and on the sweep queue"
+      - "add to server/tests/jobs/test_lanes_db.py [db]: a main-lane worker runs one habit.cues tick and the habit.send_cue jobs it enqueues; with priority-0 jobs queued earlier, the habit jobs run first; a habit job is not fetched by the judge or notify lane"
+      - "change server/tests/jobs/test_judge_requests_db.py [db]: test_gc_deletes_old_terminal_jobs_on_every_all_retention_queue includes the habit queue"
+
 invariants:
   - id: INV-EVENTS-1
     text: At most one job per key is in procrastinate status `doing` (the `lock` index) and at most one in `todo` (the `queueing_lock` index); with `lock_mode` `ordered`, a `todo` job never starts while the key's `doing` job runs.
@@ -660,7 +941,32 @@ invariants:
     tests_planned:
       - "test_lanes_db.py [db]: a mix of judge-queue and main-queue stub kinds with both lanes running; every run's lane recorded by its handler matches its queue; the running counts never exceed 1 and 4"
 
-nfr: []
+  - id: INV-EVENTS-10
+    text: >-
+      A state change and the events appended in its transaction commit together or not at all: for any sequence
+      of transactions that each write a state row and append 0..3 events, with a failure injected before the
+      append, after it, or at commit (a deferred constraint that fails after `events_commit` drew its `pos`: its
+      row is written after the append, because deferred triggers fire in queue order), the committed events are
+      exactly those of the transactions whose state row committed, no committed event has a NULL `pos`, and the
+      commit-time failure leaves a hole in `pos` (the sequence advanced: that path ran). [db, Hypothesis]
+  - id: INV-EVENTS-11
+    text: >-
+      No gap, no duplicate, no leak: under concurrent appenders that commit in any order and with any delays, a
+      reader that disconnects at arbitrary points (also before its first event) and resumes with the last SSE `id`
+      it received (a `pos`, or the start id of FR-EVENTS-44) gets every committed event of its owner exactly once,
+      in increasing `pos`, and no event of another owner. Test size: 4 appenders × 100 events over 2 owners, a
+      reader reconnecting at 10 random points; plus a deterministic case: with the "RDEV" lock held by another
+      session, an appending commit blocks until it is released and its event is not visible before. [db]
+  - id: INV-EVENTS-12
+    text: >-
+      No resolved secret value of the process (FR-EVENTS-10's set, registered by `Jobs`) and no `Secret` appears in
+      `events.payload` or in any SSE message: `append` refuses it before any statement (a canary value). [unit, db]
+
+nfr:
+  - id: NFR-EVENTS-1
+    metric: "p95 ms from an append's commit to the SSE client receiving that event, on the owner's Mac (stage-2 live check; the [db] test prints it over 200 events for the test container)"
+    threshold: 200
+    verified_by: bench
 
 vectors:
   - id: VEC-EVENTS-1
@@ -759,6 +1065,19 @@ test_levels:
   INV-EVENTS-5: "unit + db"
   INV-EVENTS-6: unit
   INV-EVENTS-7: db
+  FR-EVENTS-40: unit
+  FR-EVENTS-41: db
+  FR-EVENTS-42: "unit + db"
+  FR-EVENTS-43: db
+  FR-EVENTS-44: db
+  FR-EVENTS-45: db
+  FR-EVENTS-46: db
+  FR-EVENTS-47: unit
+  FR-EVENTS-48: db
+  FR-EVENTS-49: "unit + db"
+  INV-EVENTS-10: db
+  INV-EVENTS-11: db
+  INV-EVENTS-12: "unit + db"
 
 # What the full stage-2 revision of SRV-EVENTS adds (docs/roadmap.md stage 2, SRV-EVENTS row).
 defers:
@@ -816,6 +1135,12 @@ audit_actions:
     material.restore: { kind: material, id: "a material id", detail: [courses] }
     material.purge_pack: { kind: material, id: "a material id", detail: [pack_id] }
     compile.cancel: { kind: run, id: uuid, detail: [lesson_id] }
+    # Integration note 2026-12-08 (wave5 merge of A2/A5/A6/A7/A8): the three rows below are SRV-PIPELINE's
+    # (FR-PIPELINE-35 `sectors.approve` / `sectors.reject`, FR-PIPELINE-36 `lesson.publish`); they were in the code
+    # table but not in this spec table, so the table-equality test failed after the merge.
+    lesson.publish: { kind: lesson, id: uuid, detail: [lesson_id] }
+    sectors.approve: { kind: course, id: uuid, detail: [course_id] }
+    sectors.reject: { kind: course, id: uuid, detail: [course_id] }
     tutor.clear: { kind: lesson, id: uuid, detail: [count] }
     user.sessions_revoke: { kind: user, id: uuid, detail: [count] }
     user.credential_remove: { kind: user, id: uuid, detail: [pid] }
@@ -842,4 +1167,246 @@ audit_actions:
 # worker.run(lane=); tests reformatted for ruff (line length, assertions split), no oracle changed. Code review
 # round 1 (non-blocking, applied): `put` also refuses run_cap_usd <= 0 (`run_cap_usd`) and a NUL byte in the query
 # or a card (`query`, `cards`) before the insert; a test shows judge_reap leaves a stalled main-queue job alone.
+
+# ---- Stage-2 revision: the event half (V/events-notify, plan finish-v1-2026-12 track A1; task S2.SRV-EVENTS).
+# Draft under review: these items move into `requirements`, `invariants` and `nfr` with their Red tests once
+# deep-reviewer approves. Paths this revision adds: server/src/reader/events/**, server/tests/events/**,
+# web/src/events/** (generated only). Table: `events` (owner data, `owner_id: true`; like every owner table it counts
+# in SRV-AUTH FR-AUTH-40's `owns_data`, so a learner with events is disabled, not deleted). Paired lines: SRV-AUTH
+# VERSION_LOCATIONS (+ events/migrations), ROUTERS (+ reader.events.routes), the worker's `--lane` choices taken from
+# LANES and the `notify` lane's start-time secrets (FR-EVENTS-49); KIND_MODULES (+ reader.jobs.dev). Order on this
+# branch: SRV-NOTIFY's `reader.notify.events` is in EVENT_MODULES, so both modules go Green together.
+# Not in this revision (stay in `defers`): event-driven pipeline consumers (ADR-0018), any module's emits (plan phase
+# B4), event retention, an immediate atomic enqueue.
+# Review: deep-reviewer (Fable) round 1 changes (4 blocking: owns_data claim, first-reconnect gap without an id,
+# stored payload form and unstorable strings, resolved-secret check in append; non-blocking applied below).
+# Round 2 changes (lane ticks on the main lane, INV-EVENTS-9/FR-EVENTS-9 not amended, api shutdown with an open
+# stream, the OPS-DOD paired line, ADR-0048's network and ADR-0039 Part A form), applied: FR-EVENTS-49 rewritten,
+# FR-EVENTS-44's fourth end and the SRV-AUTH `timeout_graceful_shutdown` line, OPS-DOD operation `events.stream`
+# (paired, with Green), ADR-0048 revised. Also: the head is per owner; an instance is revalidated; the secret
+# registry's lifecycle; ints above 2^53; the stream's server span is one long span (accepted).
+# Round 3 changes (ADR-0048's option E contradicting its Decision; the lane resting on a proposed ADR, now on
+# ADR-0025; ADR-0039 A4/A8 form), applied: ADR-0048 rewritten (Decision E, the A variant stated, Rework gated rows
+# 4-6 only, estimates, roadmap rows, owner task S2.owner.adr-0048); non-blocking: the stall reason, KIND_MODULES
+# order and the paired test changes, strict JSON mode, the shutdown note, the savepoint allowance.
+# Round 4 changes (ADR-0048 Rework row 5 missing FR-CLI-4/-17/-18; S2.notify-deploy's stale text), applied; with the
+# non-blocking: a deleted-in-transaction event commits quietly, the listener-restart, read-failure, log and
+# proconfig tests, the payload int bound, FR-EVENTS-49 unit + db, the lane-start test (SRV-AUTH paired line).
+# Further paired lines: SRV-AUTH serve/main.py `uvicorn.Config(timeout_graceful_shutdown=5)`; OPS-DOD operation
+# `events.stream` with the four routes of FR-EVENTS-44/-45.
+#
+# Ordering design (why not the id). An identity id is drawn when the row is inserted, not when its transaction
+# commits, so a reader resuming after id 11 can miss id 10 that commits later. Here the position `pos` is drawn at
+# commit: a deferred constraint trigger takes one transaction-level advisory lock and draws `pos` from a sequence.
+# PostgreSQL makes a committing transaction visible (ProcArrayEndTransaction) before it releases its locks
+# (REF-EVENTS-8), so the next transaction that draws a `pos` does so only after every lower `pos` is visible: a reader
+# that sees `pos` p sees every committed event below p. The lock is held from the trigger to the end of the commit,
+# not across the caller's work. Checked in review round 1 against REL_18_STABLE: AfterTriggerFireDeferred precedes
+# PreCommit_Notify, RecordTransactionCommit and ProcArrayEndTransaction, then the locks are released
+# (ProcReleaseLocks releases transaction-level advisory locks), then AtCommit_Notify; a listener is not handed a
+# notification while the sender is still in its snapshot; PREPARE TRANSACTION after NOTIFY raises, so two-phase
+# commit cannot bypass the order; a lock taken in a subtransaction is released early only if that subtransaction
+# aborts, and its row is gone then too. The head read uses `max(pos)` over rows, never the sequence's value. Alternatives weighed: a snapshot-xmin cursor (xid8) delays every reader behind any
+# long-running transaction (a compile stage holds one for minutes, FR-EVENTS-4); serializing appenders until commit
+# blocks writers for as long.
+tests_planned:
+  - "server/tests/events/test_registry.py [unit]: each refusal of FR-EVENTS-40 incl. the Pascal collision and float/nested/list-of-list types; the integrated registry lists dev.ping, dev.slept, notify.test, notify.linked in that order; importing reader.events in a fresh interpreter imports no EVENT_MODULES module, and importing reader.notify.events first works (no cycle)"
+  - "server/tests/events/test_typegen.py [unit]: web/src/events/types.ts equals generate(); one case per type mapping over a test registry (incl. the empty payload and a list of a Literal union); --check exits 1 on a changed file"
+  - "server/tests/events/test_append_db.py [db]: append returns the id and the row commits with the caller; the stored payload is the full model dump; each refusal (unknown kind, invalid incl. a lax '2' for an int, NUL, a lone surrogate, too large, a Secret, a registered secret value) executes no statement and the caller's transaction still commits; trace recorded inside a span; the update guard refuses changing kind, payload, owner_id or a set pos; deleting a user removes its events; event_of and newest_of; migration heads include events_0001 and the downgrade drops only the event objects; a source scan finds no SET CONSTRAINTS in server/src"
+  - "server/tests/events/test_order_db.py [db]: positions follow commit order, not insert order (T1 inserts first, T2 commits first: T2's pos < T1's); the sequence is CACHE 1; NOTIFY reader_events carries the owner id after commit only; the lock-held case of INV-EVENTS-11; INV-EVENTS-10 (Hypothesis, injected failures incl. a deferred failure after the pos is drawn)"
+  - "server/tests/events/test_sse_db.py [db, in-process uvicorn]: 401 without a session; Last-Event-ID validation (+5, 1_0, non-ASCII digits, 20 digits, 2^63 → 400); the start id message; start at the head; resume after n; n above the head resumes at the head; only the caller's events; keepalive; a revoked session ends the stream within the re-check; the 9th stream 429 and a closed stream frees its slot; INV-EVENTS-11 with concurrent appenders and random disconnects incl. before the first event; NFR-EVENTS-1 printed (p50, p95 over 200 events)"
+  - "server/tests/events/test_dev_db.py [db]: dev routes 404 for a learner and for a non-localhost rp_id; ping 201 and arrives on the stream; sleep enqueues dev.sleep; a worker run ends succeeded with one dev.slept; a simulated kill mid-sleep (stale doing job) → the sweep re-enqueues and the second run writes the only dev.slept (attempts 1); GET /api/dev/sleep/{nonce}"
+  - "add to server/tests/jobs/test_judge_requests_db.py [db]: judge_gc deletes terminal jobs older than 24 h on a second all-retention queue and keeps them on a queue with a kind without retention"
+  - "change server/tests/jobs/test_lanes.py [unit] and add to test_lanes_db.py [db]: FR-EVENTS-49"
+  - "change server/tests/jobs/test_jobs_unit.py [unit]: KIND_MODULES ends reader.goal.jobs, reader.jobs.dev, reader.notify.jobs; the catalog's kind list gains dev.sleep, notify.deliver, notify.pump; start hooks unchanged"
+  - "change server/tests/auth/test_auth_cli.py [unit] (SRV-AUTH paired): the worker's --lane choices are LANES' keys (main, judge, notify)"
+  - "add server/tests/events/test_lane_start.py [unit] (SRV-AUTH paired line, FR-EVENTS-49 and SRV-NOTIFY FR-NOTIFY-17): `_run_worker(env, 'notify')` calls `serving_secrets` once and passes its values plus the database password as `secret_values`; a `NotifyConfigError` exits non-zero with one line holding the code and no reference value; `_run_worker` for `main` and `judge` never calls it (ADR-0025 rule 4); it is called after `serving_logs()`"
+  - "add to server/tests/events/test_order_db.py: an event inserted and deleted in one transaction commits with no row left, `events_pos_seq` not advanced and no NOTIFY; the trigger function's proconfig holds lock_timeout=10s. Add to test_append_db.py: a payload int of 2^53 refused before any statement"
+  - "add to server/tests/events/test_sse_db.py: pg_terminate_backend on the listener's backend → the next event arrives within 15 s and the one after through the restarted listener under 1 s; a database failure during a read ends the stream and frees the slot; the open and close log lines carry no payload"
+  - "add to server/tests/events/test_append_db.py: a UUID field given as a string is accepted, an int given as '2' refused (strict JSON mode); a handler-style savepoint rolled back keeps the outer append"
+  - "server/tests/events/test_sse_db.py [db]: with one stream open, an in-process uvicorn with timeout_graceful_shutdown=5 stops within 7 s, the slot is freed and the listener closed"
+
+# Green note 2026-12-08 (V/events-notify; coordinator-confirmed test defects, no oracle changed): tests/events/conftest.py
+# `api_client` had its parameters after `pg` inside a `#` comment, so `tmp`, `jobs` and `config_extra` were not
+# parameters; they are real parameters again. `make_user` derived the webauthn id from two md5 digests (32 bytes), but
+# the users table requires 64 bytes (SRV-AUTH FR-AUTH-1's CHECK octet_length = 64); it now uses four digests
+# (`repeat(md5(:h), 4)`). `api_client` sent `Origin: https://localhost` and the localhost base URL whatever `url` was, so a
+# non-localhost instance was refused 403 by the origin check before FR-EVENTS-45's 404; the client now uses `url` for both
+# (test_dev_db.py's refusal oracle is unchanged). test_append_db.py's downgrade test called `alembic_config` with an engine
+# and `command.downgrade` outside a connection; it now calls `reader.db.downgrade(engine, "events")`, which is the
+# library's own path; the oracle (the downgrade drops only the event objects) is unchanged.
+# Green note 2026-12-08 (test_lane_start.py, SRV-EVENTS FR-EVENTS-49): `_run_worker` was called with env=None, which the
+# notify lane's `_lane_secrets` dereferences (`env.config`), so the tests failed before the worker start they assert. Each
+# test now passes a minimal `Env.read({READER_CONFIG, READER_SECRETS_ROOT})` built in a tmp directory, as the serve tests
+# build one; the config file is never read (`_settings` is patched). Assertions unchanged. The fake `serving_secrets` returned
+# a tuple of values; SRV-NOTIFY's returns a mapping of reference to `Secret` (FR-NOTIFY-17), so the fake now does too.
+# Green note 2026-12-08 (test_order_db.py, FR-EVENTS-43/44, REF-EVENTS-8): the NOTIFY test's listener ran `LISTEN` inside an
+# ordinary transaction, where a notification is held until that transaction ends (the production listener is AUTOCOMMIT,
+# listener.py); the test now opens its listener in AUTOCOMMIT as the production one does. Oracle unchanged.
+# Same date, test_order_db.py's RDEV-lock test: `append` took the SQLAlchemy transaction object where it takes the
+# connection (`begin() as conn`); oracle unchanged.
+# Same date, test_order_db.py's commit-time-failure test: its deferred failure sat on t_state, and PostgreSQL ran it before
+# events_commit, so no position was drawn and no hole was left (the sequence never advanced). The failure is now a deferred
+# trigger on `events` named after events_commit, and the test checks `is_called` (last_value stays 1 on the first draw).
+# Oracle: a hole, a zero-row commit, unchanged. Correction 2026-12-08 (A1 review, item 6): the first version of this note
+# said the failure on t_state ran before events_commit and that same-relation triggers fire in name order. What was
+# observed: with the state table's trigger queued after events' (the insert order), no position was drawn, so PostgreSQL
+# did not run events_commit first across the two relations; the same-relation rule (alphabetical trigger name, PostgreSQL
+# CREATE TRIGGER documentation) is what the hole test relies on, and the test run confirms it (events_commit draws, the
+# zz trigger fails). The psql check of the cross-table order the reviewer asked for could not be run in this session
+# (docker exec was refused by the permission layer), so the cross-table order is not claimed here.
+# Green note 2026-12-08 (test_registry.py, FR-EVENTS-40, the `secret field` case): the fake payload model could not be built,
+# because pydantic has no schema for `Secret`; `arbitrary_types_allowed` lets the model hold the field, so the refusal
+# (`secret_in_payload`) is what the case reaches. Oracle unchanged.
+# Same file, the import-order case: `reader.events` re-exports a function named `registry`, so `reader.events.registry`
+# in the subprocess resolved to that function, not the module; the subprocess now imports `load_registry` from the module.
+# Oracle unchanged.
+# Green note 2026-12-08 (test_sse_db.py, FR-EVENTS-44's Last-Event-ID refusals, the non-ASCII digit case): httpx refuses to
+# send a non-ASCII header str; the value now goes as its UTF-8 bytes, the bytes a client sends. The server still answers
+# 400 `last_event_id_invalid`. Oracle unchanged.
+# Same file: the served-app client (`_client`) carried no session cookie, so every stream answered 401 before its
+# assertions (FR-EVENTS-44: a session is required). `_client(api)` now takes the api client's cookies. Oracle unchanged.
+# And the reader helper `_read` folded the `retry: 3000` field into the start message; FR-EVENTS-44 writes `retry` before
+# `id` in the start message's block, so the helper now skips the `retry` field. The start message is `{id}` as the oracle says.
+# Same file, the ninth-stream test: its "slot freed" request was a plain `client.get` on the endless SSE route, which waits
+# for a body that never ends (ReadTimeout). It is now a streamed request that reads the 200 status and closes. Oracle unchanged.
+# Same file, INV-EVENTS-11's random-reconnect test: each cut was a count of events for one connection, so the cuts summed
+# past 200 and the last connection waited for events that never came. A cut is now an absolute position in the reader's
+# stream (the docstring's "reconnects at 10 random points"); the connection reads up to it. Oracle unchanged.
+# Green note 2026-12-08, lint (ruff, tests/events, tests/jobs/test_lanes*.py, test_judge_requests_db.py; no oracle changed):
+# long lines wrapped at 110 columns, imports sorted, nested `with` statements combined, a fixture without teardown returns,
+# the non-ASCII digit string is spelled as an escape, and the rest of the ruff findings in these files are resolved as
+# written in the code. Also a comment-only change in tests/events/test_order_db.py's header: its interpretation now
+# names the trigger on `events` used by the hole test.
+#
+# A1 review (V/events-notify, 2026-12-08, deep-reviewer, changes; blocking items applied with dated notes):
+# - Item 3, FR-EVENTS-49 [db] (tests/jobs/test_lanes_db.py): a periodic stub kind on queue `notify` checks that its tick task
+#   is registered on `notify` (`env.app.tasks["<kind>.tick"].queue`), and that with the main lane held by a long stub the
+#   periodic deferrer's one tick runs on the notify lane. Test added; no src change.
+# - Item 4, FR-EVENTS-44 (src reader/events/routes.py): the stream slot was taken in `events()` and released only by the
+#   body generator's finally, so a disconnect before the first chunk (the body never starts) leaked it. The response is now
+#   a `StreamingResponse` subclass whose `__call__` releases the slot in a finally; the release is idempotent and the
+#   generator's finally calls it too. Test (tests/events/test_sse_db.py): a response that fails its first send leaves
+#   `streams[key]` at 0 and the key absent.
+# - Item 5, FR-EVENTS-42 (amended in the requirement text above): `event_of(conn, event_id, *, committed=True)`; the
+#   fan-out and the delivery handler read their event through it (src reader/notify/delivery.py, reader/notify/jobs.py);
+#   `EventRow.pos` is `int | None`.
+# - Item 12: `router` → `ROUTES` in FR-EVENTS-44 (and FR-NOTIFY-5, see SRV-NOTIFY).
+#
+# A1 round 2 (V/events-notify, 2026-12-08, deep-reviewer, changes; one blocker and five non-blocking items applied):
+# - Blocking 1, FR-EVENTS-44 (tests/events/test_sse_db.py): no test covered the slot's `released` guard. A [db] test opens
+#   two streams for one owner, ends one normally (session re-check with the cookie gone, both release paths run: the body's
+#   finally and `_Stream.__call__`'s), and asserts `streams[key] == 1` and that the listener is still open.
+# - Item 4, FR-EVENTS-49 (tests/jobs/test_lanes_db.py): the periodic test asserts that the held HOLD job is `doing` at the
+#   moment the notify-lane predicate first holds (the main lane is still busy, not finished).
+# - Item 5, FR-EVENTS-42 (tests/events/test_append_db.py): `event_of(committed=False)` is tested directly: on the same
+#   uncommitted connection it returns the row with `pos` None; the default read there, and both reads on another
+#   connection, return None.
+#
+# A1 round 3 (V/events-notify, 2026-12-08, deep-reviewer, changes): blocking 1, FR-EVENTS-49 (tests/jobs/test_lanes_db.py):
+# the two notify-lane tests asserted that HOLD was `doing` after notify had already run, which raced: the notify tick
+# finished before main took the long job (3 of 4 runs measured by the Opus deep-reviewer, round 3 (2026-12-08) failed).
+# Each test now first waits until HOLD is `doing`, then waits
+# for the notify-lane predicate, then asserts HOLD is still `doing`. The `_doing` helper reads procrastinate's status by lock.
+# Item 5 (SRV-EVENTS FR-EVENTS-44 docstring in tests/events/test_sse_db.py): stray line breaks in the normal-close docstring
+# are rewrapped; no behaviour changes.
+# A1 round 4 (V/events-notify, 2026-12-08, deep-reviewer, VERDICT approve): the periodic notify-lane test holds the main
+# lane with HOLD sleep_s 15 (was 8), so the held job outlasts the notify run with margin. No other behaviour change.
+
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Event kinds of the emitters and the habit cue job kinds.
+# Every kind here is appended in the transaction of the state change it reports (FR-EVENTS-42); SRV-EVENTS adds no
+# emit path of its own. The paired SRV-PIPELINE (FR-PIPELINE-43..45), SRV-INGEST (FR-INGEST-52), SRV-HABIT (FR-HABIT-10,
+# -11), SRV-NOTIFY (FR-NOTIFY-18, -19) and SRV-OBS (job_args of the habit kinds) blocks name these kinds.
+# Green note 2026-12-08 (V/wiring): test_habit_jobs_run_on_the_main_lane_ahead_of_older_priority_zero_jobs
+# (tests/jobs/test_lanes_db.py) registered its habit stub at the stub's default priority 0, so it could not show
+# FR-EVENTS-51's priority 100. The stub now carries priority 100, as the declared habit kinds do; the order
+# assertion (the habit job runs first) is unchanged, so the oracle is not weakened.
+# Green note 2026-12-08 (V/wiring), lint only: tests/events/test_registry.py (docstring wrapped) and
+# tests/jobs/test_lanes_db.py (dataclasses.replace for the priority) were reformatted for ruff; no oracle changed.
+# Green note 2026-12-08 (V/wiring, FR-EVENTS-41's fixture): tests/events/conftest.py `served` builds its uvicorn.Config
+# with log_config=None. The default config's dictConfig set the `uvicorn` logger to propagate=False for the rest of the
+# process, so SRV-AUTH's serving_logs test lost its uvicorn.error line when the events tests ran first (4 lines, not 5).
+# The fixture's server, its level and its shutdown are unchanged; no oracle changed.
+wiring_revision:
+  task: V/wiring (B4)
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
+  promotion: "Promoted 2026-12-08 on V/wiring: FR-EVENTS-50 and FR-EVENTS-51 added to requirements; FR-EVENTS-1, FR-EVENTS-40 and FR-EVENTS-48 edited in place (the bounds note too). Agent-approved; the top-level approved_by stays as it was."
+  review: "deep-reviewer (Opus) 4 rounds, round 4 approve (its three non-blocking items applied). Round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in 3e05d657 (payload size with ensure_ascii, FR-EVENTS-1 and -48 revised). Round 3: changes, 2 blocking (in SRV-NOTIFY and SRV-HABIT); FR-EVENTS-51's wait bound restated as the running job plus one tick period in 9e0075b0"
+  revised_ids: [FR-EVENTS-1, FR-EVENTS-40, FR-EVENTS-48]
+  requirements:
+    - id: FR-EVENTS-50
+      text: >-
+        **Event kinds of the emitters.** `EVENT_MODULES` (FR-EVENTS-40) appends, after `reader.notify.events`, the modules
+        `reader.ingest.events`, `reader.pipeline.events` and `reader.habit.events`, each exporting `EVENT_KINDS` in this
+        order. Every payload field is in the generator's set (FR-EVENTS-40, -47); none is a float or a nested model.
+        `ingest.upload_state` (notify false): {upload_id: UUID, state: Literal["queued", "claimed", "converting",
+        "sending", "received", "failed"], pages_done: int | None, pages_total: int | None}.
+        `pipeline.stage_done` (notify false): {run_id: UUID, lesson_id: UUID, step: int, stage: str}.
+        `pipeline.g1_waiting` (notify true): {course_id: UUID, proposal_id: UUID}.
+        `pipeline.g2_waiting` (notify true): {course_id: UUID, lesson_id: UUID, run_id: UUID}.
+        `habit.daily_cue` and `habit.missed_day` (notify true), the same shape: {course_id: UUID, day: str
+        (`date.isoformat()`, "YYYY-MM-DD"), plan: Literal["normal", "two_minute"], minutes: int | None, cue_time: str
+        ("HH:MM"), place: str, stack: str | None, until: str (the cue window's end, an ISO 8601 UTC instant,
+        SRV-HABIT FR-HABIT-10)}.
+        Names follow the dotted rule of FR-EVENTS-40. ADR-0010's illustrative `daily_cue`, `missed_day` and
+        `gate_waiting` become the names above. The gate is split into `pipeline.g1_waiting` and `pipeline.g2_waiting`
+        because their payloads differ and a learner may mute one gate without the other (FR-NOTIFY-8's `events`
+        filter is per kind). No kind is added for a publish: SRV-PIPELINE's `signals.published` stays a no-op
+        (the web needs no wake-up for it: the publish answer already re-reads). No kind is added for a failed
+        compile step or a dead import key either: the web polls a run's or an upload's status while it is not
+        terminal (it refetches on every SSE event, on every reconnect and every 15–30 s; WEB track B2's contract).
+        The integrated registry lists, in order: dev.ping, dev.slept, notify.test, notify.linked, ingest.upload_state,
+        pipeline.stage_done, pipeline.g1_waiting, pipeline.g2_waiting, habit.daily_cue, habit.missed_day. Generated
+        TypeScript names (FR-EVENTS-47): `IngestUploadStatePayload`, `PipelineStageDonePayload`,
+        `PipelineG1WaitingPayload`, `PipelineG2WaitingPayload`, `HabitDailyCuePayload`, `HabitMissedDayPayload`.
+      tests_planned:
+        - "change server/tests/events/test_registry.py [unit]: the integrated registry's names in the order above; each new kind's notify flag; the payload of each validates in strict mode and refuses an extra field and a float; the Pascal names are distinct (FR-EVENTS-40's collision rule) and equal the generated names above; FR-EVENTS-47's typegen output for the new kinds equals the committed web/src/events/types.ts after regeneration; a habit payload with a place and a stack of SRV-HABIT's maximum length (120 characters each, 4-byte characters) is under 4,096 bytes"
+    - id: FR-EVENTS-51
+      text: >-
+        **Habit cue jobs.** `KIND_MODULES` (FR-EVENTS-1) appends `reader.habit.jobs` after `reader.notify.jobs`. Its kinds
+        are `habit.cues` (periodic every 5 minutes, tick task `habit.cues.tick`, queue `habit`) and `habit.send_cue`
+        (queue `habit`), specified in SRV-HABIT FR-HABIT-11. Both have `priority` 100 (as `tutor.answer` and
+        `goal.turn`; the tick task itself runs at SWEEP_PRIORITY, queue.py's `_register_periodic`) and
+        `key_retention_s` 86,400, so FR-EVENTS-48 collects the `habit` queue's terminal jobs (its kinds all set it;
+        FR-EVENTS-48's "today" list becomes `judge`, `notify` and `habit`) and FR-EVENTS-11 their `job_keys` rows
+        (about 288 `habit.cues` keys a day). `habit` is not a claimed queue: the main lane serves it (FR-EVENTS-49),
+        and it is not a reserved queue; the `notify` lane stays reserved for `notify.*`. **Wait bound** (as SRV-HABIT
+        FR-HABIT-11): procrastinate fetches by priority, then id, so a due cue is sent within the main lane's running
+        job plus one tick period: at most 5 minutes until the next tick, whose task (at SWEEP_PRIORITY) and the
+        `habit` jobs it starts (priority 100) wait behind the running job only (at most 3,600 s today:
+        `search.embed` and `pipeline.verify`, `timeout_s` 3,600) and behind priority-100 jobs queued before them,
+        never behind queued priority-0 jobs (compile stages, embeds); that is under SRV-HABIT's 120-minute cue
+        window. "Sent" means the cue row and its event commit; the Telegram message follows within one pump period
+        (SRV-NOTIFY FR-NOTIFY-19). The tick's queueing lock keeps at most one `habit.cues.tick` queued. `habit.cues.tick`
+        is a reserved periodic name (FR-EVENTS-15) and is never cancelled by the sweep.
+      tests_planned:
+        - "change server/tests/jobs/test_jobs_unit.py [unit]: the declared kind list gains habit.cues and habit.send_cue after the notify kinds, each with priority 100 and key_retention_s 86400; the start-hook list is unchanged (habit has no on_worker_start); habit.cues.tick is reserved and on the sweep queue"
+        - "add to server/tests/jobs/test_lanes_db.py [db]: a main-lane worker runs one habit.cues tick and the habit.send_cue jobs it enqueues; with priority-0 jobs queued earlier, the habit jobs run first; a habit job is not fetched by the judge or notify lane"
+        - "change server/tests/jobs/test_judge_requests_db.py [db]: test_gc_deletes_old_terminal_jobs_on_every_all_retention_queue includes the habit queue"
+  proposed_revisions:
+    - id: FR-EVENTS-40
+      text: >-
+        As approved, except the parenthetical "payloads carry ids, counts and codes" reads: payloads carry ids,
+        counts, codes and short strings; the habit cue kinds carry the owner's own cue texts `place` and `stack`
+        (each at most 120 characters, SRV-HABIT FR-HABIT-2), which SRV-NOTIFY renders into the owner's own message
+        without a parse mode. The `bounds` note on the payload size says the same on promotion. A payload stays under
+        4,096 bytes: a habit payload at the maximum is about 3.1 KB, because `_json_text` uses `json.dumps` with
+        `ensure_ascii` (its default), so a character outside the BMP is a surrogate pair of two `\uXXXX` escapes, 12
+        bytes; 240 such characters in place and stack take 2,880 bytes.
+      tests_planned:
+        - "server/tests/events/test_registry.py [unit] (unchanged except FR-EVENTS-50's change)"
+    - id: FR-EVENTS-1
+      text: >-
+        As approved, with `KIND_MODULES` gaining `reader.habit.jobs` after `reader.notify.jobs` (FR-EVENTS-51); the
+        catalog's rules are unchanged.
+      tests_planned:
+        - "change server/tests/jobs/test_jobs_unit.py [unit] (FR-EVENTS-51's change)"
+    - id: FR-EVENTS-48
+      text: >-
+        As approved, with the catalog's "today" list reading `judge`, `notify` and `habit` (FR-EVENTS-51: both habit
+        kinds set `key_retention_s`); the rule (every queue whose kinds all set it) is unchanged.
+      tests_planned:
+        - "change server/tests/jobs/test_judge_requests_db.py [db] (FR-EVENTS-51's change)"
 

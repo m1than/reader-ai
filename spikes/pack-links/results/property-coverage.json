@@ -1,0 +1,24 @@
+{
+ "A": {
+  "approve_with_pair": 164,
+  "examples": 500,
+  "merge_creates_sharing": 58,
+  "non_sharing_pair_active": 440,
+  "pair_active": 480,
+  "readd_with_partner": 129,
+  "rebuild_active_with_partner": 160,
+  "rebuild_inactive_then_add": 56
+ },
+ "B": {
+  "approve_with_pair": 156,
+  "examples": 500,
+  "merge_creates_sharing": 49,
+  "non_sharing_pair_active": 428,
+  "pair_active": 481,
+  "readd_with_partner": 78,
+  "rebuild_active_with_partner": 180,
+  "rebuild_inactive_then_add": 47
+ },
+ "at": "2026-12-06T20:13:36+00:00",
+ "commit": "7ac3484d29dbdbb5535afff8f13152a6fbf3f499"
+}

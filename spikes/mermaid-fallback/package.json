@@ -1,0 +1,10 @@
+{
+  "name": "spike-mermaid-fallback",
+  "private": true,
+  "type": "module",
+  "description": "Parse SRV-LESSON FR-LESSON-36 fallback blocks with Mermaid itself (no rendering). $0, no network at run time.",
+  "dependencies": {
+    "jsdom": "29.1.1",
+    "mermaid": "11.17.2"
+  }
+}

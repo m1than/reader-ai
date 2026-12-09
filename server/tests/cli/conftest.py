@@ -56,7 +56,8 @@ def _vol(source: str, target: str) -> dict[str, Any]:
 
 def rendered(name: str = "reader-vec", *, agents: bool = False, mcp: bool = False) -> dict[str, Any]:
     """A default-profile rendered model with mounts and labels; `agents`/`mcp` add those profile services.
-    Like `docker compose config`, it omits services of inactive profiles (the kernels)."""
+    Like `docker compose config`, it omits services of inactive profiles (the kernels, and mcp unless
+    `mcp=True`; `reader up` and `reader doctor` always activate mcp, so their fakes pass `mcp=True`)."""
     services: dict[str, Any] = {
         "caddy": {
             "image": "caddy:2-alpine",

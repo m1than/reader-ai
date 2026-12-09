@@ -110,7 +110,7 @@ const rowOf = (title: string): HTMLElement => {
 
 describe('who sees the Compile action, and where the run state comes from', () => {
   it('a learner sees FR-UI-6 unchanged and makes no compile or estimate request', async () => {
-    const calls = await mount('/', (url) => (url === '/api/me' ? json(200, learner) : url === '/api/lessons' ? json(200, w02List()) : json(404, { error: 'not_found' })));
+    const calls = await mount('/lessons', (url) => (url === '/api/me' ? json(200, learner) : url === '/api/lessons' ? json(200, w02List()) : json(404, { error: 'not_found' })));
     await waitFor(() => expect(rowOf('Lesson w02')).toBeTruthy());
     expect(within(rowOf('Lesson w02')).getByText('not published yet')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Compile' })).toBeNull();
@@ -120,7 +120,7 @@ describe('who sees the Compile action, and where the run state comes from', () =
 
   it('the owner list reads GET /api/compiles once and no per-lesson status', async () => {
     const many = listOf(Array.from({ length: 30 }, (_, i) => lesson(`u${String(i + 1).padStart(2, '0')}`, i + 1)));
-    const calls = await mount('/', ownerList(many));
+    const calls = await mount('/lessons', ownerList(many));
     // FR-UI-6 (design pass): a group of more than 12 lessons starts collapsed to its published rows; show them all.
     fireEvent.click(await screen.findByRole('button', { name: 'Show all 30 lessons' }));
     await waitFor(() => expect(screen.getAllByText('not compiled yet')).toHaveLength(30));
@@ -130,7 +130,7 @@ describe('who sees the Compile action, and where the run state comes from', () =
   });
 
   it('no open run: "not compiled yet" and Compile when unpublished, nothing extra when linked', async () => {
-    await mount('/', ownerList(w02List()));
+    await mount('/lessons', ownerList(w02List()));
     await waitFor(() => expect(within(rowOf('Lesson w02')).getByText('not compiled yet')).toBeTruthy());
     expect(within(rowOf('Lesson w02')).getByRole('button', { name: 'Compile' })).toBeTruthy();
     // One control per row, rendered through FR-UI-6's compile slot (merge with V/design-pass).
@@ -141,7 +141,7 @@ describe('who sees the Compile action, and where the run state comes from', () =
   });
 
   it('a failed run-state read leaves "not published yet" and the Compile button', async () => {
-    await mount('/', (url) => (url === '/api/me' ? json(200, owner) : url === '/api/lessons' ? json(200, w02List()) : json(500, { error: 'internal' })));
+    await mount('/lessons', (url) => (url === '/api/me' ? json(200, owner) : url === '/api/lessons' ? json(200, w02List()) : json(500, { error: 'internal' })));
     await waitFor(() => expect(within(rowOf('Lesson w02')).getByRole('button', { name: 'Compile' })).toBeTruthy());
     // The control's own text, in the slot; the slot's default chip stays in the DOM, hidden by app.css (FR-UI-6).
     expect(within(rowOf('Lesson w02').querySelector('.slot-status') as HTMLElement).getByText('not published yet')).toBeTruthy();
@@ -149,7 +149,7 @@ describe('who sees the Compile action, and where the run state comes from', () =
 });
 
 describe('linked rows with an open run (a revision is not a finished compile)', () => {
-  const linked = (r: unknown) => mount('/', ownerList(w02List(SHA), runs(r)));
+  const linked = (r: unknown) => mount('/lessons', ownerList(w02List(SHA), runs(r)));
 
   it('running with a revision: the link, the chip and "Compiling"', async () => {
     await linked(run('running', [done(1, 'draft'), pending(2, 'fact_check', 'running')], { latest_sha256: SHA }));
@@ -178,7 +178,7 @@ describe('linked rows with an open run (a revision is not a finished compile)', 
   });
 
   it('an unpublished row with an open run has no chip', async () => {
-    await mount('/', ownerList(w02List(), runs(run('running', [pending(1, 'draft', 'running')]))));
+    await mount('/lessons', ownerList(w02List(), runs(run('running', [pending(1, 'draft', 'running')]))));
     await waitFor(() => expect(within(rowOf('Lesson w02')).getByText('Compiling: drafting')).toBeTruthy());
     expect(within(rowOf('Lesson w02')).queryByText(CHIP)).toBeNull();
   });
@@ -263,7 +263,7 @@ describe('status mapping', () => {
     const t0 = new Date('2026-11-24T10:00:00Z').getTime();
     vi.setSystemTime(t0);
     let posted = false;
-    const calls = await mount('/', (url, init) => {
+    const calls = await mount('/lessons', (url, init) => {
       if (url === '/api/me') return json(200, owner);
       if (url === '/api/lessons') return json(200, w02List());
       if (init?.method === 'POST' && url === '/api/lessons/w02/compile') {
@@ -299,7 +299,7 @@ describe('status mapping', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const t0 = new Date('2026-11-23T10:00:00Z').getTime();
     vi.setSystemTime(t0);
-    const calls = await mount('/', ownerList(w02List(), runs(run('running', [pending(1, 'draft', 'running')]))));
+    const calls = await mount('/lessons', ownerList(w02List(), runs(run('running', [pending(1, 'draft', 'running')]))));
     await waitFor(() => expect(within(rowOf('Lesson w02')).getByText('Compiling: drafting')).toBeTruthy());
     vi.setSystemTime(t0 + 31 * 60 * 1000);
     const refresh = await within(rowOf('Lesson w02')).findByRole('button', { name: 'Refresh' }, { timeout: 8000 });
@@ -339,7 +339,7 @@ describe('the confirm', () => {
   };
 
   it('shows the lesson, the estimate labelled as one, the extrapolation and the cap, then posts without a body', async () => {
-    const calls = await mount('/', ownerRoutes({ 'POST /api/lessons/w02/compile': () => json(202, { run_id: 'run-1' }) }));
+    const calls = await mount('/lessons', ownerRoutes({ 'POST /api/lessons/w02/compile': () => json(202, { run_id: 'run-1' }) }));
     const dialog = await openDialog();
     expect(within(dialog).getByRole('heading', { name: 'Compile lesson 2?' })).toBeTruthy();
     expect(within(dialog).getByText('Lesson w02')).toBeTruthy();
@@ -359,22 +359,22 @@ describe('the confirm', () => {
   });
 
   it('says when the lesson is longer, when there is no estimate, and refuses a lesson without text', async () => {
-    await mount('/', ownerRoutes({ 'GET /api/lessons/w02/estimate': () => json(200, estimate('150.000', true)) }));
+    await mount('/lessons', ownerRoutes({ 'GET /api/lessons/w02/estimate': () => json(200, estimate('150.000', true)) }));
     let dialog = await openDialog();
     await waitFor(() => expect(within(dialog).getByText('This lesson is 2.5× longer than the measured one; the real cost may differ from this range.')).toBeTruthy());
     cleanup();
-    await mount('/', ownerRoutes({ 'GET /api/lessons/w02/estimate': () => json(200, estimate('58.000', false)) }));
+    await mount('/lessons', ownerRoutes({ 'GET /api/lessons/w02/estimate': () => json(200, estimate('58.000', false)) }));
     dialog = await openDialog();
     await waitFor(() => expect(within(dialog).getByText('Estimate: $0.47–$1.11')).toBeTruthy());
     expect(within(dialog).queryByText(/shorter|longer/)).toBeNull();
     cleanup();
-    await mount('/', ownerRoutes({ 'GET /api/lessons/w02/estimate': () => json(404, { error: 'not_found' }) }));
+    await mount('/lessons', ownerRoutes({ 'GET /api/lessons/w02/estimate': () => json(404, { error: 'not_found' }) }));
     dialog = await openDialog();
     await waitFor(() => expect(within(dialog).getByText('No estimate for this lesson.')).toBeTruthy());
     expect(within(dialog).getByText('Stops at $8.00.')).toBeTruthy();
     expect((within(dialog).getByRole('button', { name: 'Compile' }) as HTMLButtonElement).disabled).toBe(false);
     cleanup();
-    const calls = await mount('/', ownerRoutes({ 'GET /api/lessons/w02/estimate': () => json(200, { ...estimate('0.000', true), low_usd: '0.00', high_usd: '0.00' }) }));
+    const calls = await mount('/lessons', ownerRoutes({ 'GET /api/lessons/w02/estimate': () => json(200, { ...estimate('0.000', true), low_usd: '0.00', high_usd: '0.00' }) }));
     dialog = await openDialog();
     await waitFor(() => expect(within(dialog).getByText("This lesson's pages have no text to compile.")).toBeTruthy());
     const confirm = within(dialog).getByRole('button', { name: 'Compile' }) as HTMLButtonElement;
@@ -387,7 +387,7 @@ describe('the confirm', () => {
 
   it('sends one request for two clicks in one act, and cancels without one', async () => {
     let release: (r: Response) => void = () => undefined;
-    const calls = await mount('/', ownerRoutes({ 'POST /api/lessons/w02/compile': () => new Promise<Response>((r) => (release = r)) }));
+    const calls = await mount('/lessons', ownerRoutes({ 'POST /api/lessons/w02/compile': () => new Promise<Response>((r) => (release = r)) }));
     let dialog = await openDialog();
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -411,7 +411,7 @@ describe('the confirm', () => {
       ['compile_running', 'A compile of this lesson is already running.'],
       ['already_started', 'A lesson of this course is already compiled or compiling.'],
     ] as const) {
-      await mount('/', ownerRoutes({ 'POST /api/lessons/w02/compile': () => json(409, { error: code }) }));
+      await mount('/lessons', ownerRoutes({ 'POST /api/lessons/w02/compile': () => json(409, { error: code }) }));
       const dialog = await openDialog();
       await act(async () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Compile' }));
@@ -433,7 +433,7 @@ describe('the confirm', () => {
       [500, 'internal', 'Something went wrong. Try again.'],
     ];
     for (const [status, code, text] of cases) {
-      await mount('/', ownerRoutes({ 'POST /api/lessons/w02/compile': () => json(status, { error: code }) }));
+      await mount('/lessons', ownerRoutes({ 'POST /api/lessons/w02/compile': () => json(status, { error: code }) }));
       const dialog = await openDialog();
       await act(async () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Compile' }));
@@ -443,7 +443,7 @@ describe('the confirm', () => {
       expect(screen.getByRole('dialog')).toBeTruthy();
       cleanup();
     }
-    await mount('/', ownerRoutes({ 'POST /api/lessons/w02/compile': () => Promise.reject(new TypeError('offline')) }));
+    await mount('/lessons', ownerRoutes({ 'POST /api/lessons/w02/compile': () => Promise.reject(new TypeError('offline')) }));
     const dialog = await openDialog();
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Compile' }));
@@ -452,7 +452,7 @@ describe('the confirm', () => {
   });
 
   it('refetches the list after lesson_unknown', async () => {
-    const calls = await mount('/', ownerRoutes({ 'POST /api/lessons/w02/compile': () => json(404, { error: 'lesson_unknown' }) }));
+    const calls = await mount('/lessons', ownerRoutes({ 'POST /api/lessons/w02/compile': () => json(404, { error: 'lesson_unknown' }) }));
     const dialog = await openDialog();
     const before = calls.filter((c) => c.url === '/api/lessons').length;
     await act(async () => {
@@ -465,7 +465,7 @@ describe('the confirm', () => {
 describe('retry and the link', () => {
   it('resumes a stopped run through its own confirm', async () => {
     let resumed = false;
-    const calls = await mount('/', (url, init) => {
+    const calls = await mount('/lessons', (url, init) => {
       if (url === '/api/me') return json(200, owner);
       if (url === '/api/lessons') return json(200, w02List(SHA));
       if (init?.method === 'POST' && url === '/api/compiles/run-1/resume') {
@@ -497,7 +497,7 @@ describe('retry and the link', () => {
   });
 
   it('closes on not_failed with a notice', async () => {
-    await mount('/', (url, init) => {
+    await mount('/lessons', (url, init) => {
       if (url === '/api/me') return json(200, owner);
       if (url === '/api/lessons') return json(200, w02List());
       if (init?.method === 'POST') return json(409, { error: 'not_failed' });
@@ -518,7 +518,7 @@ describe('retry and the link', () => {
 
   it('refetches the list when a run reports a revision the row lacks: the row becomes a link with the chip', async () => {
     let reported = false;
-    const calls = await mount('/', (url) => {
+    const calls = await mount('/lessons', (url) => {
       if (url === '/api/me') return json(200, owner);
       if (url === '/api/lessons') return json(200, w02List(reported ? SHA : null));
       if (url === '/api/compiles') {
@@ -535,7 +535,7 @@ describe('retry and the link', () => {
 
   it('polls a running run and, when it leaves the open runs (converged), refetches the list and drops the chip', async () => {
     let reads = 0;
-    const calls = await mount('/', (url) => {
+    const calls = await mount('/lessons', (url) => {
       if (url === '/api/me') return json(200, owner);
       if (url === '/api/lessons') return json(200, w02List(SHA));
       if (url === '/api/compiles') {
@@ -551,4 +551,43 @@ describe('retry and the link', () => {
     expect(calls.filter((c) => c.url === '/api/lessons').length).toBe(before + 1);
     expect(within(rowOf('Lesson w02')).getByRole('link', { name: 'Lesson w02' })).toBeTruthy();
   }, 15_000);
+});
+
+// WEB-AUTHORING revision of FR-UI-15 (traced): the "Review and publish" link after a run's status, when g2_state is set.
+describe('Review and publish in the list (FR-UI-15, WEB-AUTHORING revision)', () => {
+  const REVIEW = 'Review and publish';
+  const STATUS = 'Compile stopped: it reached its $8.00 cap. Spent $7.95.';
+  const exhausted = (g2State: unknown) => run('budget_exhausted', [done(1, 'draft'), done(2, 'fact_check')], { refusals: ['budget_exhausted'], spent_usd: '7.95', g2_state: g2State });
+
+  it('a budget_exhausted run with g2_state not_publishable: the link follows its status, to the G2 screen', async () => {
+    await mount('/lessons', ownerList(w02List(), runs(exhausted('not_publishable'))));
+    const link = await waitFor(() => within(rowOf('Lesson w02')).getByRole('link', { name: REVIEW }));
+    expect(link.getAttribute('href')).toBe('/compiles/run-1/review');
+    const status = within(rowOf('Lesson w02')).getByText(STATUS);
+    expect(status.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a running run shows no Review and publish link', async () => {
+    await mount('/lessons', ownerList(w02List(), runs(run('running', [pending(1, 'draft', 'running')], { g2_state: 'waiting' }))));
+    await waitFor(() => expect(within(rowOf('Lesson w02')).getByText('Compiling: drafting')).toBeTruthy());
+    expect(within(rowOf('Lesson w02')).queryByRole('link', { name: REVIEW })).toBeNull();
+  });
+
+  it('reads g2_state: null, absent and an unknown value give no link (the status still shows); the four values give it', async () => {
+    const cases: [unknown, boolean][] = [
+      [null, false],
+      [undefined, false],
+      ['waiting', true],
+      ['not_publishable', true],
+      ['stale', true],
+      ['published', true],
+      ['sealed', false],
+    ];
+    for (const [value, linked] of cases) {
+      await mount('/lessons', ownerList(w02List(), runs(exhausted(value))));
+      await waitFor(() => expect(within(rowOf('Lesson w02')).getByText(STATUS)).toBeTruthy());
+      expect(within(rowOf('Lesson w02')).queryByRole('link', { name: REVIEW }) !== null, String(value)).toBe(linked);
+      cleanup();
+    }
+  });
 });

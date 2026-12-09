@@ -2,7 +2,7 @@
 
 @trace FR-AUTH-4 FR-AUTH-5 FR-AUTH-6 FR-AUTH-7 FR-AUTH-8 FR-AUTH-9 FR-AUTH-10 FR-AUTH-11 FR-AUTH-12 FR-AUTH-13
 @trace FR-AUTH-14 FR-AUTH-18 INV-AUTH-1 INV-AUTH-2 INV-AUTH-3 INV-AUTH-5 INV-AUTH-6 INV-AUTH-7 INV-AUTH-9
-@trace FR-AUTH-21 FR-AUTH-23 FR-AUTH-29
+@trace FR-AUTH-21 FR-AUTH-23 FR-AUTH-29 FR-AUTH-51
 """
 
 from __future__ import annotations
@@ -663,6 +663,12 @@ def test_routers_are_a_declared_list() -> None:
         "reader.kb.routes",  # SRV-KB FR-KB-12 (FR-AUTH-10 note, V.kb-g2-route)
         "reader.learner.routes",  # SRV-LEARNER FR-LEARNER-24 (FR-AUTH-10 note)
         "reader.goal.routes",  # SRV-GOAL (FR-AUTH-10 note)
+        "reader.recall.routes",  # SRV-RECALL FR-RECALL-7 (FR-AUTH-10 note)
+        "reader.habit.routes",  # SRV-HABIT FR-HABIT-9 (B4 wiring, FR-AUTH-51)
+        "reader.export.routes",  # SRV-EXPORT FR-EXPORT-1 (FR-AUTH-10 note)
+        "reader.mcp.routes",  # SRV-MCP FR-MCP-3 (FR-AUTH-10 note)
+        "reader.events.routes",  # SRV-EVENTS FR-EVENTS-44, -45 paired change (FR-AUTH-10 note)
+        "reader.notify.routes",  # SRV-NOTIFY paired change (FR-AUTH-10 note)
     ]
 
 
@@ -682,6 +688,7 @@ def test_route_table_is_declared_as_data() -> None:
     public = {(r.method, r.path) for r in ROUTES if r.auth == "public"}
     assert public == {
         ("GET", "/api/healthz"),
+        ("GET", "/api/health"),  # FR-AUTH-50
         ("POST", "/api/auth/bootstrap/options"),
         ("POST", "/api/auth/bootstrap/verify"),
         ("POST", "/api/auth/signin/options"),
@@ -712,6 +719,16 @@ def test_route_table_is_declared_as_data() -> None:
         ("GET", "/api/kb/batches/{batch_id}"): "session",
         ("POST", "/api/kb/batches/{batch_id}/approve"): "session",
         ("POST", "/api/kb/batches/{batch_id}/reject"): "session",
+        ("GET", "/api/kb/sectors"): "session",
+        ("GET", "/api/kb/sector"): "session",
+        ("POST", "/api/kb/sectors"): "session",
+        ("GET", "/api/kb/findings/{finding_id}"): "session",
+        ("POST", "/api/kb/findings"): "session",
+        ("GET", "/api/kb/review"): "session",
+        ("POST", "/api/kb/findings/{finding_id}/accept"): "session",
+        ("POST", "/api/kb/findings/{finding_id}/reject"): "session",
+        ("POST", "/api/kb/links"): "session",
+        ("GET", "/api/kb/turned"): "session",
     }
 
 
@@ -730,6 +747,11 @@ MANAGE_ROUTES = {
 }
 
 
+# SRV-EVENTS FR-EVENTS-44: the SSE stream never ends, so a plain GET would wait forever; its own tests
+# cover it.
+STREAMING = frozenset({("GET", "/api/events")})
+
+
 async def test_get_routes_write_nothing(pg: Pg, tmp_path: Path) -> None:
     from reader.api.app import ROUTES
 
@@ -742,7 +764,7 @@ async def test_get_routes_write_nothing(pg: Pg, tmp_path: Path) -> None:
         await owner_with_passkey(c, engine, settings)
         before = await scalar(engine, count_sql)
         for route in ROUTES:
-            if route.method == "GET":
+            if route.method == "GET" and (route.method, route.path) not in STREAMING:
                 await c.get(route.path)
         await c.get("/api/me", cookies={SESSION: "garbage"})
         assert await scalar(engine, count_sql) == before

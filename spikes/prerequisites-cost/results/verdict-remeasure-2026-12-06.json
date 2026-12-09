@@ -1,0 +1,110 @@
+{
+ "measured_runs": 2,
+ "void_runs": 0,
+ "prerequisites_floor_usd": 0.445684,
+ "runs": [
+  {
+   "run_id": "20261206T185145Z",
+   "stop": "passed",
+   "stop_stage": null,
+   "loops": 1,
+   "unmeasured": [],
+   "components": {
+    "draft": 0.714492,
+    "first_fact_check": 0.275056,
+    "first_review": 0.419216,
+    "first_pass": 1.4087640000000001,
+    "loops": [
+     1.481304
+    ],
+    "loop": 1.481304,
+    "loop_measured": true,
+    "loop_composed_max_reported": 1.590644,
+    "fact_check_max": 0.275056,
+    "review_max": 0.419216,
+    "revise_max": 0.896372,
+    "prerequisites": 0.445684
+   },
+   "formula_usd": 6.2984,
+   "checks": {
+    "stop_completes": true,
+    "formula_le_8": true,
+    "no_notebook_truncation": true
+   },
+   "prerequisites_cost": "pass",
+   "principle_pair_cost": "not_measured",
+   "headroom": {
+    "notebook_cap": 64000,
+    "notebook_output_max": 24709,
+    "notebook_thinking_max": 2944,
+    "truncated_calls": []
+   },
+   "teaches": 10,
+   "a1_concepts": 0,
+   "extrapolation": [
+    {
+     "seq": 1,
+     "stage": "draft",
+     "measurable": false
+    },
+    {
+     "seq": 3,
+     "stage": "revise",
+     "measurable": false
+    }
+   ],
+   "total_cost_usd": 2.916536,
+   "truncated_calls": []
+  },
+  {
+   "run_id": "20261206T185903Z",
+   "stop": "passed",
+   "stop_stage": null,
+   "loops": 0,
+   "unmeasured": [],
+   "components": {
+    "draft": 0.631332,
+    "first_fact_check": 0.238126,
+    "first_review": 0.404948,
+    "first_pass": 1.274406,
+    "loops": [],
+    "loop": 1.66,
+    "loop_measured": false,
+    "loop_composed_max_reported": null,
+    "fact_check_max": 0.238126,
+    "review_max": 0.404948,
+    "revise_max": null,
+    "prerequisites": 0.39572
+   },
+   "formula_usd": 6.7001,
+   "checks": {
+    "stop_completes": true,
+    "formula_le_8": true,
+    "no_notebook_truncation": true
+   },
+   "prerequisites_cost": "pass",
+   "principle_pair_cost": "not_measured",
+   "headroom": {
+    "notebook_cap": 64000,
+    "notebook_output_max": 20551,
+    "notebook_thinking_max": 2630,
+    "truncated_calls": []
+   },
+   "teaches": 8,
+   "a1_concepts": 0,
+   "extrapolation": [
+    {
+     "seq": 1,
+     "stage": "draft",
+     "measurable": false
+    }
+   ],
+   "total_cost_usd": 1.670126,
+   "truncated_calls": []
+  }
+ ],
+ "prerequisites_cost": "pass",
+ "principle_pair_cost": "not_measured",
+ "spend_usd": 4.586662,
+ "prereg": "remeasure-2026-12-06"
+}

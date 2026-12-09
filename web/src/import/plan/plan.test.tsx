@@ -493,3 +493,39 @@ describe('design pass (FR-IMPORT-4, FR-IMPORT-5, FR-IMPORT-6)', () => {
     expect(reason()).toBe('Creating the course…');
   });
 });
+
+describe('goal after Create the course (FR-IMPORT-6, ADR-0046)', () => {
+  const create = async (api: PlanApi, onCreated?: (m: string, c: string) => boolean) => {
+    const { PlanSection } = await load(() => import('./PlanSection'));
+    await act(async () => {
+      render(<PlanSection api={api} materialId="synthetic" stored={null} locale="en-GB" today={() => '2026-01-01'} onCreated={onCreated} />);
+    });
+    fireEvent.change(weeks(), { target: { value: '2' } });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Create the course' }) as HTMLButtonElement).disabled).toBe(false));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create the course' })));
+  };
+
+  it('calls onCreated once with the material and the course, and links #goal when the page hosts the panel', async () => {
+    const onCreated = vi.fn(() => true);
+    await create(fakeApi(), onCreated);
+    expect(onCreated).toHaveBeenCalledTimes(1);
+    expect(onCreated).toHaveBeenCalledWith('synthetic', 'c');
+    expect(screen.getByRole('link', { name: 'Next: your goal for this course.' }).getAttribute('href')).toBe('#goal');
+  });
+
+  it('calls it on a replayed confirm too, and links the goal page when the page does not host the panel', async () => {
+    const onCreated = vi.fn(() => false);
+    const api = fakeApi({
+      confirm: vi.fn(async () => ({ course_id: 'c 1', plan_course_id: 'plan-x', lessons: [], created: 0, removed: 0, replayed: true, compile: null })),
+    });
+    await create(api, onCreated);
+    expect(onCreated).toHaveBeenCalledWith('synthetic', 'c 1');
+    expect(screen.getByRole('link', { name: 'Next: your goal for this course.' }).getAttribute('href')).toBe('/courses/c%201/goal');
+  });
+
+  it('shows no Next line without the callback', async () => {
+    await create(fakeApi());
+    expect(screen.getByText('Course created: 1 lesson.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Next: your goal for this course.' })).toBeNull();
+  });
+});

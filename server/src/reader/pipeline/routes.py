@@ -15,7 +15,7 @@ from starlette.responses import JSONResponse, Response
 
 from reader.api.http import Ctx, Route, error
 from reader.jobs import idempotency_key
-from reader.pipeline import courses, runs
+from reader.pipeline import courses, gates, runs
 from reader.pipeline.errors import CourseDeleted, PipelineError
 
 RUN_CAP_USD: Final = Decimal("8.00")  # bounds.run_cap_usd
@@ -31,6 +31,13 @@ STATUS: Final = {
     "not_running": 409,  # FR-PIPELINE-20
     "lesson_inactive": 409,  # FR-PIPELINE-22
     "course_deleted": 409,
+    "no_plan": 409,  # FR-PIPELINE-34
+    "proposal_not_ready": 409,  # FR-PIPELINE-35
+    "proposal_decided": 409,
+    "proposal_stale": 409,
+    "not_publishable": 409,  # FR-PIPELINE-36: the g2_state, as the error
+    "stale": 409,
+    "not_finished": 409,
 }
 
 log = logging.getLogger("reader.pipeline")
@@ -192,6 +199,69 @@ async def run_history(ctx: Ctx) -> Response:
         return _failure(e)
 
 
+async def propose_sectors(ctx: Ctx) -> Response:
+    """SRV-PIPELINE FR-PIPELINE-34: the G1 sector proposal (202 with the drafting body)."""
+    course = _uuid(ctx.request.path_params["course_id"])
+    if not _owner(ctx) or course is None:
+        return error(404, "not_found")
+    try:
+        body = await gates.propose(ctx.engine, _jobs(ctx), ctx.signed_in.id, course)
+    except PipelineError as e:
+        return _failure(e)
+    return JSONResponse(body, status_code=202)
+
+
+async def sectors_view(ctx: Ctx) -> Response:
+    """FR-PIPELINE-35: the approved taxonomy and the newest proposals."""
+    course = _uuid(ctx.request.path_params["course_id"])
+    if not _owner(ctx) or course is None:
+        return error(404, "not_found")
+    try:
+        return JSONResponse(await gates.sectors_view(ctx.engine, _jobs(ctx), ctx.signed_in.id, course))
+    except PipelineError as e:
+        return _failure(e)
+
+
+async def _decide(ctx: Ctx, approve: bool) -> Response:
+    proposal = _uuid(ctx.request.path_params["proposal_id"])
+    if not _owner(ctx) or proposal is None:
+        return error(404, "not_found")
+    try:
+        return JSONResponse(await gates.decide(ctx.engine, ctx.signed_in.id, proposal, approve))
+    except PipelineError as e:
+        return _failure(e)
+
+
+async def approve_sector(ctx: Ctx) -> Response:
+    return await _decide(ctx, approve=True)
+
+
+async def reject_sector(ctx: Ctx) -> Response:
+    return await _decide(ctx, approve=False)
+
+
+async def publish(ctx: Ctx) -> Response:
+    """FR-PIPELINE-36: publish a waiting G2 run (idempotent once published; no override)."""
+    run = _uuid(ctx.request.path_params["run_id"])
+    if not _owner(ctx) or run is None:
+        return error(404, "not_found")
+    try:
+        return JSONResponse(await gates.publish(ctx.engine, ctx.signed_in.id, run))
+    except PipelineError as e:
+        return _failure(e)
+
+
+async def costs(ctx: Ctx) -> Response:
+    """FR-PIPELINE-37: one lesson's compile and sector costs (owner only)."""
+    lesson = _uuid(ctx.request.query_params.get("lesson", ""))
+    if not _owner(ctx) or lesson is None:
+        return error(404, "not_found")
+    try:
+        return JSONResponse(await gates.lesson_costs(ctx.engine, ctx.signed_in.id, lesson))
+    except PipelineError as e:
+        return _failure(e)
+
+
 ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/pipeline/courses", "session", import_course),
     Route("POST", "/api/lessons/{lesson_id}/compile", "session", compile_lesson),
@@ -201,4 +271,10 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/compiles/{run_id}/resume", "session", resume),
     Route("POST", "/api/compiles/{run_id}/cancel", "session", cancel),  # FR-PIPELINE-20
     Route("GET", "/api/lessons/{lesson_id}/compiles", "session", run_history),  # FR-PIPELINE-21
+    Route("POST", "/api/courses/{course_id}/sectors/proposals", "session", propose_sectors),  # FR-PIPELINE-34
+    Route("GET", "/api/courses/{course_id}/sectors", "session", sectors_view),  # FR-PIPELINE-35
+    Route("POST", "/api/sectors/proposals/{proposal_id}/approve", "session", approve_sector),
+    Route("POST", "/api/sectors/proposals/{proposal_id}/reject", "session", reject_sector),
+    Route("POST", "/api/compiles/{run_id}/publish", "session", publish),  # FR-PIPELINE-36
+    Route("GET", "/api/costs", "session", costs),  # FR-PIPELINE-37
 )

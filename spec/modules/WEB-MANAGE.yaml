@@ -92,8 +92,8 @@
 #   D1. Soft delete only, with restore. No purge, and no purge ADR (INV-LESSON-6 and INV-INGEST-3 stand).
 #   D2. Settings editable from the UI: ADR-0036's option B. The owner sets the ADR's status himself after review;
 #       FR-MANAGE-11 and SRV-CONFIG FR-CONFIG-26 are built only once it reads `accepted`.
-#   D3. Export in P1 is the per-lesson "Download .ipynb" (FR-MANAGE-4); the full archive stays SRV-EXPORT
-#       (ADR-0017, stage 7).
+#   D3. Export in P1 is the per-lesson "Download .ipynb" (FR-MANAGE-4); the full archive is downloaded from
+#       Settings → Account → Your data (FR-MANAGE-12; SRV-EXPORT, ADR-0017).
 #   D4. An Enable action for a disabled sign-up account. It reverses accepted ADR-0031 decision 4, so it is drafted
 #       as ADR-0037 (proposed) for the owner, and SRV-AUTH FR-AUTH-48 is built only once ADR-0037 reads `accepted`.
 #   D5. Manual lesson order is kept across a re-plan: a re-plan changes weeks and dates only (SRV-PLAN FR-PLAN-21).
@@ -118,8 +118,21 @@ approved_at: 2026-11-24
 review: "deep-reviewer (Fable) round 1 on 840af4b: changes (16 blocking, applied in 3112546); round 2 on 3112546: changes (5 small blocking, applied in 2a7d86f); round 3 on 2a7d86f: VERDICT approve, its non-blocking items applied in 4997ec5. ADR-0036 and ADR-0037 accepted by the owner (fd9377a, 2026-11-25). Approved by agent with the Red tests on V/manage-impl. FR-MANAGE-10's runtime is WEB-UI FR-UI-30, promoted only after its own deep-reviewer round. Red (2026-11-24, V/manage-impl-web): VEC-MANAGE-1 written (spec/fixtures/WEB-MANAGE/responses.json, ids matching VEC-UI-2 so the WEB-UI test server serves both); unit tests web/src/manage/{primitives,course,lesson,sources,settings,notes}.test.tsx over a fake API (web/src/manage/testkit.ts) and e2e/web/manage/manage.spec.ts. Green (2026-11-24): web/src/manage/lesson.test.tsx waits for a row's lazy menu trigger (findByRole) instead of reading it at once (the first test raced the lazy chunk); no oracle changed. e2e/web/manage/manage.spec.ts reads WEB-PLAN's synthetic source on /import (the test server's /api/materials is shared with the plan specs). Initial chunks after Green (Vite 8 production build, zlib level 9): 120,254 B, +2,425 B against the recorded 117,829 B, within NFR-UI-1's 121,153 B. Declared deviations: the sources section is headed \"Manage your sources\" (WEB-PLAN's list on the same page is \"Your sources\"); the notes panel sits after the cells with a Notes toggle in the lesson toolbar, not as a second tab of the tutor panel; the Undo toast is an app-owned region (one host for the shell) like FR-UI-7's notices, not the library toast manager; \"Add a passkey\" is a hint (sign in on the new device with an existing passkey) until the shared ceremony script can run inside the SPA's CSP; select and switch joined FR-UI-1's list, the forms use native select and number inputs styled with tokens. Code-review fixes (2026-11-24, V/manage-fix-web): B1 FR-MANAGE-2 defines the typed-confirmation target once (NFC, the first 40 code points, then trimmed; the same sentence as SRV-LESSON FR-LESSON-25 and SRV-INGEST FR-INGEST-31) with a unit vector, and the sent `confirm` is the normalised input; web/src/manage/primitives.test.tsx gains the vector and the sent-body check. B6 the Green deviation \"Add a passkey is a hint\" is withdrawn: the Account tab runs FR-AUTH-6's ceremony in the page (the SPA's own module under `script-src 'self'`, so no CSP change), FR-MANAGE-7 states its messages, and the false hint text is gone; web/src/manage/settings.test.tsx gains the ceremony tests (stubbed `navigator.credentials`), e2e/web/manage/passkey.spec.ts runs it with a CDP virtual authenticator against the test server's register stubs (WEB-UI paired note). Non-blocking: FR-MANAGE-9 states what is built (the notes panel after the cells behind the toolbar's \"Notes\" toggle), so that Green deviation is now the requirement; web/src/manage/slot.test.tsx pins FR-UI-31's lazy-route rule for the slot's chunks (in a Russian interface the course and lesson menus render only once the `manage` catalogue is there, never English first); settings.test.tsx and course.test.tsx assert the 401 behaviour (`unauthenticated` → the shell's sign-in redirect and no reauth line; `reauth_required` → the message and link, no redirect). Code review round 2 (V/manage-fix2, 2026-11-24): FR-MANAGE-2 gains the empty-target sentence (the same wording as SRV-LESSON FR-LESSON-25 and SRV-INGEST FR-INGEST-31), web/src/manage/primitives.test.tsx gains its vector (an all-white-space target matches no input, the empty one included, and the typed dialog's button stays disabled); web/src/manage/settings.test.tsx gains the Add-a-passkey ceremony whose `navigator.credentials.create` resolves null (FR-MANAGE-7's calm cancel line, no verify request). Owner live check fixes (V/live-fixes-4i, 2026-11-24): (1) the Instance tab said \"Could not reach reader-ai\" because the client expected `{settings: [...]}` while SRV-CONFIG FR-CONFIG-25 answers `{rows, ignored}`; FR-MANAGE-6 states the body the client reads (editable exactly when `key` is not null; the `ignored` entries shown with Reset), VEC-MANAGE-2 (spec/fixtures/WEB-MANAGE/settings-view.json) is the route's real body, compared with the route by server/tests/config/test_settings_db.py and parsed by web/src/manage/contract.test.ts; VEC-MANAGE-1's settings body moves to the same shape (the server's row names `pipeline.run_cap_usd`, `tutor.*_cap_usd`, numbers as numbers, no `overridable`), and settings.test.tsx reads `rows` and those names. (2) In the production build the Appearance radios drew their text inside the library's fixed 18 px Item, so labels overlaid tiny controls; each choice is now the library's Item with a sibling RadioGroup.Label (`for` the Item) on one line, the group the library's horizontal radio group, the old pill CSS removed (tokens only, no gradient), and the group ids come from useId (a Russian label has no ASCII word characters, so every group had the same id); FR-MANAGE-6 states the layout and e2e/web/manage/manage.spec.ts measures each radio and label at 1280 and 390 px in English and Russian. (4) e2e/web/manage/manage.spec.ts › owner course flows: the Archive step's `getByRole('menu')` could match the previous menu still closing (a strict-mode failure at 1280 px); the helper now waits until no menu is shown and the trigger is not expanded before it opens the next menu, and for the trigger's `aria-expanded=true` after; no oracle changed. ADR-0045 cleanup (V.drop-sharing-cleanup, 2026-12-05; Rework row 8), wording only: the header's learner walk, the `adr:` list (ADR-0016 out, ADR-0045 in), the out-of-scope item and FR-MANAGE-4's Download .ipynb ('owner-only', no longer 'until SRV-SHARE'); no behaviour or test changed."
 layer: web
 track: product
-adr: [ADR-0013, ADR-0031, ADR-0017, ADR-0036, ADR-0037, ADR-0011, ADR-0045]
+adr: [ADR-0013, ADR-0031, ADR-0017, ADR-0036, ADR-0037, ADR-0011, ADR-0045, ADR-0046]
 
+# Green note 2026-12-08 (V.kb-b3, coordinator decision 1). The Russian Account tab is labelled by the real catalogue string
+# ('tab.account' in Russian is "Учётная запись"); the Red test asked for the English label in Russian mode, a wrong oracle.
+# The test now reads the Russian label. No requirement or assertion of FR-MANAGE-6..12 is weakened.
+# Green note 2026-12-08 (code review round 1, non-blocking 18): the "Your data" case asserts that the section sends no
+# request (nothing under /api/kb or /api/export, no write), the request-log check INV-MANAGE-1 asks for.
+# Blocking 8/9: e2e/web/manage/manage.spec.ts gains the FR-MANAGE-12 [browser] case (Account tab, English and Russian,
+# 390 px, axe, both schemes), which is also the browser evidence for OPS-DOD export.download's /settings a11y item.
+# Code review round 1 (2026-12-08, blocking 8/9): e2e/web/manage/manage.spec.ts carries that case: the "Your data"
+# heading and the download link in the Account tab (English, and Russian through the radio), at 390 px, no overflow,
+# no serious axe violation. Code review round 2 (2026-12-08, blocking 3): the case loops over both colour schemes with
+# page.emulateMedia({ colorScheme }), as the appearance cases do (the projects' own scheme is not relied on), so each
+# scheme is run in both locales at 390 px with axe. Code review round 3 (2026-12-08): the inner locale loop is indented
+# under the scheme loop (layout only; the cases are unchanged).
 paths:
   - web/src/manage/**
   - e2e/web/manage/**
@@ -128,7 +141,6 @@ paths:
 defers:
   - "Building FR-MANAGE-11 (instance settings edited in the UI) until ADR-0036 reads `accepted` (owner decision D2)."
   - "Building Enable (FR-MANAGE-7, SRV-AUTH FR-AUTH-48) until ADR-0037 reads `accepted` (owner decision D4)."
-  - "The full data export (SRV-EXPORT, ADR-0017, stage 7; owner decision D3)."
   - "Re-running an import under a new converter (SRV-INGEST defers; owner decision D6)."
   - "Moving a lesson to another week: weeks are derived from the schedule (study_plans), not stored; the schedule view belongs to WEB-SESSION (stage 6)."
   - "Sharing courses with learners and roles per course: removed from the product (ADR-0045); Download .ipynb is owner-only."
@@ -222,9 +234,29 @@ requirements:
       (a library Menu.Item with an `href`, like Download .ipynb), after "Change dates and pace", to the freshness
       card of the course's `material_id`, shown only when `freshnessHref` gives an href for it (a course with
       `material_id: null` has none; a course whose material is deleted is cascade-deleted and has no menu on `/`).
+      Goal (paired with SRV-GOAL FR-GOAL-27, 2026-12-06, task V.goal-web; ADR-0046 D2: "an existing course offers the
+      same intake once, from its course page"): a link item "Goal" ("Цель") right after "Change dates and pace" on
+      every active course, to `/courses/<course_id>/goal` (the course id through `encodeURIComponent`); that page
+      shows the current goal or, when the course has none, the intake offer ("Set your goal", or "Continue your
+      goal" for an open draft). The menu reads no goal route, so the item is the same for every course; the offer is
+      never pushed (no banner or dialog), which is how "once" is kept. The Archived list's rows get no Goal item.
+      When the "Change dates and pace" dialog's preview does not fit, it places SRV-GOAL's `NotNeededLever`
+      (FR-GOAL-31) for the course under its unfit line (ADR-0046 D7: the "not needed" lessons offered again on the
+      plan view); the dialog reads the course's goal only while it is open.
+      Review sectors (paired with WEB-AUTHORING FR-AUTHORING-1, 2026-12-08): a link item (a library Menu.Item with an
+      `href`, like "Check source freshness") to `/courses/<course_id>/sectors` (WEB-AUTHORING's G1 screen, WEB-UI
+      FR-UI-38), placed after "Goal", on the course group header's menu. The "Archived (n)" list keeps only Unarchive
+      and Delete… (an archived course's sectors cannot change; the G1 screen answers it with its archived state,
+      WEB-AUTHORING FR-AUTHORING-2). Its label is `course.review_sectors` in the `manage` catalogue. A learner has no
+      course actions, so never the item.
       [unit] the menu per course state, each request's method, path and body, Move up hidden on
       the first course and Move down on the last, the freshness menuitem's `href` for `c-fixture`
-      (`/materials/up-aaaaaaaaaaaa/freshness`) and its absence for `c-other`; [browser] rename, archive with Undo,
+      (`/materials/up-aaaaaaaaaaaa/freshness`) and its absence for `c-other`; the Goal menuitem's `href` for both
+      courses (`/courses/c-fixture/goal`, `/courses/c-other/goal`) and its place after the dates item; the dates
+      dialog's lever on an unfit preview with a goal marking two lessons "not needed", none when it fits
+      (web/src/manage/goal.test.tsx); "Review sectors" (web/src/manage/course.test.tsx, traced FR-MANAGE-3: both owner menu
+      lists gain it after "Goal", with href /courses/<id>/sectors; the Archived list's items are unchanged; no item for a
+      learner); [browser] rename, archive with Undo,
       delete with typed confirmation and Undo, at the three widths (the new item adds no [browser] step: the same
       menu popup is already covered).
   - id: FR-MANAGE-4
@@ -248,10 +280,16 @@ requirements:
       finish time per run), Cancel compile… while a run is open (FR-MANAGE-2; FR-PIPELINE-20; the dialog says "The
       step in progress finishes and is paid for; nothing after it runs.") and Delete… (FR-MANAGE-2 without typed
       confirmation; FR-LESSON-28; Undo toast). The existing Reset kernel… and Keyboard shortcuts items stay first.
+      Goal flags (paired with SRV-GOAL FR-GOAL-31, 2026-12-06, task V.goal-web; ADR-0046 D4 "Plan and pace": focus
+      and "not needed" lessons flagged in the plan view): for the owner, each lesson row's slot on `/` renders
+      SRV-GOAL's `LessonFlag` before the menu trigger, a chip "Focus" or "Not needed" when the course's current goal
+      lists the lesson; the course's goal is read once per course per page load (GETs only, INV-MANAGE-1), and a 404
+      or no goal shows no chip. The lesson page's menu shows none.
       [unit] the menu for owner and learner in each lesson state (published, never compiled, compiling, skipped,
       done, reverted), each request; the download link's href and the slug table (Cyrillic, `a/b.c`, only
-      punctuation → `lesson`, 200 characters → 120); [browser] the menu on the page and on a row; revert with the
-      request oracle.
+      punctuation → `lesson`, 200 characters → 120); the rows' goal chips for a course whose goal marks one focus and
+      one "not needed" lesson, one goal read per course, none for a learner (web/src/manage/goal.test.tsx); [browser]
+      the menu on the page and on a row; revert with the request oracle.
   - id: FR-MANAGE-5
     text: >-
       **Your sources** (owner; a section on `/import` below the upload sections, WEB-IMPORT paired change). A list of
@@ -337,7 +375,7 @@ requirements:
       brings back the courses its own delete took (and says how many); a course whose source is deleted shows "Restore
       its source first." instead of Restore. "Activity": SRV-EVENTS FR-EVENTS-31's audit rows, newest first, 200 per
       page with "Older", each as "<when> · <who> · <action> · <object>" (read-only). "Export": "Download each lesson as
-      .ipynb from its menu. A full export of your data is planned (ADR-0017)." No purge control: deletion is soft
+      .ipynb from its menu. Download all your data from Account → Your data." No purge control: deletion is soft
       only (owner decision D1). [unit] the lists and restore requests, the blocked-course line, activity paging;
       [browser] delete → restore round trips for a course, a lesson and a source with its cascade.
   - id: FR-MANAGE-9
@@ -375,6 +413,20 @@ requirements:
       shows "Set here (reader.yaml says <value>)". Saving needs a recent sign-in (FR-MANAGE-1's `reauth_required`
       path). Model rows stay read-only. [unit] each editor's bounds, the set and reset requests, the override line,
       the disabled Open; [browser] edit and reset at the three widths.
+  - id: FR-MANAGE-12
+    text: >-
+      **Your data** (every signed-in role). Settings → Account ends with a section headed by the `h2` "Your data" that
+      renders WEB-KB FR-KBUI-10's `DownloadKnowledge` (the link to `/api/export` with a valueless `download` attribute
+      and its note). The component is imported by the settings page's lazy chunk (FR-MANAGE-6), so it adds nothing to
+      the initial chunks (WEB-UI FR-UI-37's [build] line refuses a `web/src/kb/` module there). The section is shown
+      to the owner and to a learner alike: SRV-EXPORT's route serves every signed-in user their own data (FR-EXPORT-1,
+      no role check). It sends no request on render, on a tab switch or on focus (INV-MANAGE-1). The heading and the
+      section's frame are this layer's strings (`manage` catalogue, both languages); the link and the note are WEB-KB's
+      (`kb` catalogue), so the settings route's `withAreas` also lists `kb`. [unit] web/src/manage/settings.test.tsx:
+      the Account tab shows "Your data" with the link (`href="/api/export"`, `download` present and empty) for the owner
+      and for a learner; the request log is unchanged by the section; the Russian heading. [browser]
+      e2e/web/manage/manage.spec.ts: the Account tab with the section in English and in Russian at 390 px with no
+      horizontal overflow and no serious or critical axe-core violation, in both schemes.
 
 invariants:
   - id: INV-MANAGE-1
@@ -426,5 +478,33 @@ vectors:
       answers exactly `body`; the web contract test parses it with the client's validator.
     file: spec/fixtures/WEB-MANAGE/settings-view.json
 
+# ---- Amendment (2026-12-06, task V.goal-web, ADR-0046 Rework row 3; reviewed with SRV-GOAL's web revision):
+# FR-MANAGE-3 gains the course menu's "Goal" link and SRV-GOAL's "not needed" lever in "Change dates and pace";
+# FR-MANAGE-4 gains SRV-GOAL's lesson flags on the rows. web/src/manage/course.test.tsx's menu list gains "Goal".
+# deep-reviewer (Fable) rounds 1-3 with SRV-GOAL's web revision (c397ab3c changes, dea0f1e4 changes, 35b2a823
+# approve); approved by agent with its Red tests (web/src/manage/goal.test.tsx, the course.test.tsx list). Green:
+# goal.test.tsx's learner case waits for the lesson title with findAllByText (the sidebar shows it too); no oracle
+# changed.
+
+# Paired change (2026-12-08, V/web-session, task B1; WEB-UI `session_revision`, reviewed with WEB-SESSION in
+# deep-reviewer (Opus) rounds 1 and 2). Promoted 2026-12-08 with its Red tests (H2): WEB-UI's revision is in force.
+session_pairing:
+  status: promoted
+  promoted_at: 2026-12-08
+  change: >-
+    WEB-UI moves the lesson list from `/` to `/lessons` (`/` becomes WEB-SESSION's home). No requirement of this spec
+    changes: its course headers, rows, list footer and the `/#course-<id>` links of FR-MANAGE-5 keep working (WEB-UI
+    forwards `/#course-<id>` to `/lessons#course-<id>`). Tests that change with it (H2), path only, oracles
+    unchanged: web/src/manage/course.test.tsx line 12 (the `mount` helper's default `path = '/'`) and line 136 (a
+    direct `<AppRoot initialPath="/">` render); web/src/manage/lesson.test.tsx line 19 (the helper's default);
+    web/src/manage/goal.test.tsx line 16 and web/src/manage/slot.test.tsx line 31 (direct AppRoot renders at `/`);
+    e2e/web/manage/manage.spec.ts lines 51, 90 and 226 (`page.goto('/')`); each `/` becomes `/lessons`.
+    web/src/manage/settings.test.tsx line 50 also renders AppRoot at `/` but only opens the account menu, which the
+    home keeps: unchanged. Round 3 (deep-reviewer, Opus): the list above is complete by a grep of web/src and e2e.
+
+green_notes:
+  - "Green note 2026-12-08 (B1 group 6, harness; no oracle weakened): a lesson view now opens its lesson session (WEB-SESSION FR-SESSION-2: POST /api/learner/sessions, and the end on leaving). The fake server's `writes()` helper (web/src/manage/testkit.ts) lists every non-GET request, so the session's own traffic appeared in the manage write logs of notes.test.tsx. The helper now leaves out only the /api/learner/sessions paths (the open and the end); learner events (/api/learner/events) stay in the log, as the first version of this note did not say (code review round 1, finding 10). Every manage write is still listed and compared as before."
+  - "Green note 2026-12-08 (code review round 3, finding 3; no oracle weakened): e2e/web/manage/manage.spec.ts's `writes()` recorded every non-GET /api/ request, so the lesson session's open (POST /api/learner/sessions, WEB-SESSION FR-SESSION-2) made the case that opens /lessons/w01 count 2 writes instead of 1. It now leaves out only the /api/learner/sessions paths, as the unit testkit's helper does; every manage write is still recorded and compared as before."
 owner_notes:
   - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings → Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."
+

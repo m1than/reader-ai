@@ -1,0 +1,187 @@
+# VEC-PIPELINE-8: the `prerequisites` stage's pure steps (FR-PIPELINE-32, -33; ADR-0041 Decision 4), no book text.
+# `registry` is a list of approved SRV-KB batches (FR-KB-4's view input): concepts as [id, label], aliases as
+# [alias, target], edges as [concept, requires]. Version 2 merges con:hash-fn into con:hash (an alias whose key is a
+# known con: id), so con:hash-fn resolves to con:hash. The lesson's source has the aliases s1..s3, whose span ids are
+# `S:<k>` (the test substitutes a 64-hex material). `teaches` is the notebook's; `recall` lists the concepts of its
+# recall cards (pretest and check concepts lie in `teaches` once the rules passed). `later` lists the course's later
+# lessons with the `teaches` of their current revisions, in any order. `output` is the model's JSON (a string is
+# parsed as written). Expected: `invalid_output` (output_invalid), or `invalid` (counted candidates), `kept`
+# [from, to, source] with resolved ids, `dropped` [from, to, reason], `order_conflicts` [from, to, lesson, ordinal]
+# and `batch` (null, or concepts [id, label] sorted, edges [from, to, source], unproposed [id]).
+registry:
+  - version: 1
+    concepts: [[con:hash, hash], [con:hash-fn, hash fn], [con:sig, sig], [con:key, key]]
+    edges: [[con:sig, con:hash]]
+  - version: 2
+    aliases: [[con:hash-fn, con:hash]]
+cases:
+  - name: not-an-object
+    teaches: [con:merkle]
+    output: "[]"
+    expect: { invalid_output: true }
+  - name: edges-not-a-list
+    teaches: [con:merkle]
+    output: { edges: { from: con:merkle, to: con:hash } }
+    expect: { invalid_output: true }
+  - name: too-many-edges          # bounds.items_max_per_report = 400
+    teaches: [con:merkle]
+    edges_count: 401
+    expect: { invalid_output: true }
+  - name: four-hundred-edges-parse
+    teaches: [con:merkle]
+    edges_count: 400                # all the same pair: 1 kept, 399 duplicate
+    expect: { invalid: 0, kept_count: 1, dropped_count: 399 }
+  - name: clean
+    teaches: [con:merkle, con:sig]
+    output:
+      edges:
+        - { from: con:merkle, to: con:hash, source: { span: s1 }, reason: r }
+        - { from: con:merkle, to: con:tree, source: { span: s9 } }
+        - { from: con:sig, to: con:key, source: null }
+    expect:
+      invalid: 0
+      kept: [[con:merkle, con:hash, "S:1"], [con:merkle, con:tree, null], [con:sig, con:key, null]]
+      dropped: []
+      order_conflicts: []
+      batch:
+        concepts: [[con:merkle, merkle], [con:tree, tree]]
+        edges: [[con:merkle, con:hash, "S:1"], [con:merkle, con:tree, null], [con:sig, con:key, null]]
+        unproposed: []
+  - name: invalid-candidates      # counted, never stored
+    teaches: [con:merkle]
+    output:
+      edges:
+        - "not an object"
+        - { from: con:other, to: con:hash }
+        - { from: con:merkle, to: "Hash function" }
+        - { from: con:merkle, to: con:hash- }
+        - { from: con:merkle }
+        - { from: con:merkle, to: con:hash, source: s1 }
+        - { from: con:merkle, to: con:sig, source: { span: 3 } }
+    expect:
+      invalid: 5
+      kept: [[con:merkle, con:hash, null], [con:merkle, con:sig, null]]
+      dropped: []
+      order_conflicts: []
+      batch:
+        concepts: [[con:merkle, merkle]]
+        edges: [[con:merkle, con:hash, null], [con:merkle, con:sig, null]]
+        unproposed: []
+  - name: alias-resolved-end
+    teaches: [con:merkle]
+    output: { edges: [{ from: con:merkle, to: con:hash-fn, source: { span: s2 } }] }
+    expect:
+      invalid: 0
+      kept: [[con:merkle, con:hash, "S:2"]]
+      dropped: []
+      order_conflicts: []
+      batch: { concepts: [[con:merkle, merkle]], edges: [[con:merkle, con:hash, "S:2"]], unproposed: [] }
+  - name: self-after-resolution
+    teaches: [con:hash-fn]
+    output: { edges: [{ from: con:hash-fn, to: con:hash }, { from: con:hash-fn, to: con:hash-fn }] }
+    expect:
+      invalid: 0
+      kept: []
+      dropped: [[con:hash, con:hash, self], [con:hash, con:hash, self]]
+      order_conflicts: []
+      batch: null
+  - name: duplicates
+    teaches: [con:merkle]
+    output:
+      edges:
+        - { from: con:merkle, to: con:hash, source: { span: s1 } }
+        - { from: con:merkle, to: con:hash }
+        - { from: con:merkle, to: con:hash-fn }
+    expect:
+      invalid: 0
+      kept: [[con:merkle, con:hash, "S:1"]]
+      dropped: [[con:merkle, con:hash, duplicate], [con:merkle, con:hash, duplicate]]
+      order_conflicts: []
+      batch: { concepts: [[con:merkle, merkle]], edges: [[con:merkle, con:hash, "S:1"]], unproposed: [] }
+  - name: sixth-edge-over-cap     # bounds.prerequisites_per_concept = 5
+    teaches: [con:merkle]
+    output:
+      edges:
+        - { from: con:merkle, to: con:t1 }
+        - { from: con:merkle, to: con:t2 }
+        - { from: con:merkle, to: con:t3 }
+        - { from: con:merkle, to: con:t4 }
+        - { from: con:merkle, to: con:t5 }
+        - { from: con:merkle, to: con:t6 }
+    expect:
+      invalid: 0
+      kept: [[con:merkle, con:t1, null], [con:merkle, con:t2, null], [con:merkle, con:t3, null],
+        [con:merkle, con:t4, null], [con:merkle, con:t5, null]]
+      dropped: [[con:merkle, con:t6, over_cap]]
+      order_conflicts: []
+      batch:
+        concepts: [[con:merkle, merkle], [con:t1, t1], [con:t2, t2], [con:t3, t3], [con:t4, t4], [con:t5, t5]]
+        edges: [[con:merkle, con:t1, null], [con:merkle, con:t2, null], [con:merkle, con:t3, null],
+          [con:merkle, con:t4, null], [con:merkle, con:t5, null]]
+        unproposed: []
+  - name: cycle-with-the-registry  # the registry has sig -> hash; hash -> sig would close a cycle
+    teaches: [con:hash]
+    output: { edges: [{ from: con:hash, to: con:sig, source: { span: s1 } }, { from: con:hash, to: con:key }] }
+    expect:
+      invalid: 0
+      kept: [[con:hash, con:key, null]]
+      dropped: [[con:hash, con:sig, cycle]]
+      order_conflicts: []
+      batch: { concepts: [], edges: [[con:hash, con:key, null]], unproposed: [] }
+  - name: cycle-within-the-output
+    teaches: [con:a, con:b]
+    output: { edges: [{ from: con:a, to: con:b }, { from: con:b, to: con:c }, { from: con:b, to: con:a }] }
+    expect:
+      invalid: 0
+      kept: [[con:a, con:b, null], [con:b, con:c, null]]
+      dropped: [[con:b, con:a, cycle]]
+      order_conflicts: []
+      batch:
+        concepts: [[con:a, a], [con:b, b], [con:c, c]]
+        edges: [[con:a, con:b, null], [con:b, con:c, null]]
+        unproposed: []
+  - name: g1-order-conflicts       # the first later lesson by ordinal; a concept this lesson teaches is no conflict
+    teaches: [con:merkle, con:root]
+    later:
+      - { lesson: L5, ordinal: 5, teaches: [con:tree, con:hash-fn] }
+      - { lesson: L4, ordinal: 4, teaches: [con:tree, con:leaf, con:root] }
+    output:
+      edges:
+        - { from: con:merkle, to: con:tree }
+        - { from: con:merkle, to: con:leaf }
+        - { from: con:merkle, to: con:hash }
+        - { from: con:merkle, to: con:root }
+        - { from: con:merkle, to: con:sig }
+    expect:
+      invalid: 0
+      kept: [[con:merkle, con:tree, null], [con:merkle, con:leaf, null], [con:merkle, con:hash, null],
+        [con:merkle, con:root, null], [con:merkle, con:sig, null]]
+      dropped: []
+      order_conflicts: [[con:merkle, con:tree, L4, 4], [con:merkle, con:leaf, L4, 4], [con:merkle, con:hash, L5, 5]]
+      batch:
+        concepts: [[con:leaf, leaf], [con:merkle, merkle], [con:root, root], [con:tree, tree]]
+        edges: [[con:merkle, con:tree, null], [con:merkle, con:leaf, null], [con:merkle, con:hash, null],
+          [con:merkle, con:root, null], [con:merkle, con:sig, null]]
+        unproposed: []
+  - name: registry-edge-not-proposed
+    teaches: [con:sig]
+    output: { edges: [{ from: con:sig, to: con:hash-fn }] }
+    expect:
+      invalid: 0
+      kept: [[con:sig, con:hash, null]]
+      dropped: []
+      order_conflicts: []
+      batch: null
+  - name: recall-and-label         # a recall card's new concept is proposed; labels come from the id
+    teaches: [con:double-spend]
+    recall: [con:double-spend, con:utxo-set, con:hash]
+    output: { edges: [] }
+    expect:
+      invalid: 0
+      kept: []
+      dropped: []
+      order_conflicts: []
+      batch: { concepts: [[con:double-spend, double spend], [con:utxo-set, utxo set]], edges: [], unproposed: [] }
+  - name: over-the-batch-bound     # 10 + 50 targets + 50 edges + 100 recall-only = 210 > 200: 10 recall-only cut
+    generate: { teaches: 10, targets_per_concept: 5, recall_only: 100 }
+    expect: { batch_concepts: 150, batch_edges: 50, unproposed_last_recall: 10 }

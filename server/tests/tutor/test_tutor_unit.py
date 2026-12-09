@@ -791,6 +791,15 @@ def test_cost_derivation() -> None:
     # The 40-question bench (VEC-TUTOR-7): typically one UTC day, at worst-case reserves at most two.
     assert math.floor(params.DAILY_CAP_USD / usd) >= 40
     assert 2 * math.floor(params.DAILY_CAP_USD / reserve) >= 40
+    # goal_tutor_revision (VEC-TUTOR-3): a question sent with a goal at its caps stays under NFR-TUTOR-2.
+    goal = inputs["typical_goal"]
+    goal_usd = (
+        D(goal["prompt_tokens"] + goal["fixed_tokens"]) * rates["cache_write_1h"]
+        + D(goal["output_tokens"]) * rates["output"]
+    ) / D(10**6)
+    assert goal_usd == D("0.053")
+    assert goal_usd <= D(str(nfr["threshold"]))
+    assert reserve == D("0.15")
 
 
 # ---- VEC-TUTOR-4: question state

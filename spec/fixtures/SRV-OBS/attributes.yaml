@@ -4,7 +4,8 @@
 #   enum_from: <name>    members computed at setup from code-declared catalogs (never from request data):
 #                        route_templates = every Route/WsRoute path of reader.api.app.ROUTERS plus "other";
 #                        job_kinds = the worker catalog's kind names (SRV-EVENTS FR-EVENTS-1);
-#                        pipeline_stages = SRV-PIPELINE's declared stage names; tasks = reader.yaml `tasks` keys;
+#                        pipeline_stages = SRV-PIPELINE's declared stage names; tasks = reader.yaml `tasks` keys
+#                        plus SRV-CONFIG FR-CONFIG-31's defaulted task names (FR-OBS-2);
 #                        models = the pricing table's full model ids (SRV-AGENT);
 #                        error_codes = the union of the declared error catalogues (the `errors` lists of SRV-AGENT,
 #                        SRV-TUTOR and SRV-PIPELINE, SRV-EVENTS' job codes exhausted, stalled, orphaned, timeout,
@@ -252,6 +253,17 @@ job_args:
   # SRV-GOAL (S6.SRV-GOAL, FR-GOAL-21): a call id and a slot number only; no argument reaches the span.
   goal.turn: {}
   goal.sweep: {}
+  # Integration note 2026-12-08 (wave5 merge of A2): SRV-PIPELINE FR-PIPELINE-34's `pipeline.sectors` {proposal_id};
+  # no attribute key carries a proposal id, so no argument reaches the span.
+  pipeline.sectors: {}
+  # Integration note 2026-12-08 (wave5 merge of A1): SRV-EVENTS FR-EVENTS-46's dev.sleep and SRV-NOTIFY's
+  # notify.deliver and notify.pump copy no argument to a span (ids, a nonce and a bound only).
+  dev.sleep: {}
+  notify.deliver: {}
+  notify.pump: {}
+  # SRV-HABIT FR-HABIT-11 (B4 wiring, paired with SRV-EVENTS FR-EVENTS-51): a slot, ids and a day; none is copied to a span.
+  habit.cues: {}
+  habit.send_cue: {}
 
 resource: { keys: [service.name, service.version], service.name: { enum: [reader-api, reader-worker] } }
 instrumentation_scope: { name: reader, version: null }

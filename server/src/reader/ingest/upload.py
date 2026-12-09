@@ -146,6 +146,7 @@ async def _store(ctx: Ctx, root: Path, body: Body, filename: str, language: str)
         await conn.execute(text(f"SELECT pg_notify('{params.NOTIFY_CHANNEL}', '')"))
         row = await uploads.row_by_sha(conn, body.sha256)
         assert row is not None  # noqa: S101 (inserted in this transaction)
+        await uploads.emit_state(conn, row.id)  # FR-INGEST-52: the insert is `queued`
         view = await uploads.view_of(conn, row)
     log.info(
         "upload_stored id=%s sha=%s size=%d language=%s", view["id"], body.sha256[:12], body.size, language

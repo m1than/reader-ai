@@ -15,6 +15,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
 from typing import Any, Final, Literal
 from urllib.parse import urlsplit
 
@@ -92,6 +93,17 @@ def owner_judge_daily_usd(config: ReaderConfig) -> Decimal | None:
     """FR-CONFIG-28: the owner channel's daily judge budget, from the file only (never overridden); None when
     absent, which SRV-SEARCH reads as "never call the judge"."""
     return config.budgets.owner_judge_daily_usd if config.budgets is not None else None
+
+
+# FR-CONFIG-31: a task's model when reader.yaml has no entry for it (ADR-0046 Rework row 4: the goal intake
+# defaults to the model spikes/intake-cost measured). Never written into `ReaderConfig.tasks`.
+TASK_MODEL_DEFAULTS: Final[Mapping[str, str]] = MappingProxyType({"intake": "sonnet"})
+
+
+def task_model(config: ReaderConfig, name: str) -> str | None:
+    """FR-CONFIG-31: `tasks.<name>.model` from the file, else the task's default, else None."""
+    task = config.tasks.get(name)
+    return task.model if task is not None else TASK_MODEL_DEFAULTS.get(name)
 
 
 def file_settings(config: ReaderConfig) -> Settings:

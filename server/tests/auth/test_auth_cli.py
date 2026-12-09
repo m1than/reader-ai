@@ -4,7 +4,7 @@ Runs the entrypoint as a subprocess (`python -m reader.serve`) with the test hoo
 READER_SECRETS_ROOT and READER_RUN_DIR; the defaults are the container paths (postgres:5432, /run/secrets,
 /tmp).
 
-@trace FR-AUTH-1 FR-AUTH-2 FR-AUTH-4 FR-AUTH-16 INV-AUTH-5
+@trace FR-AUTH-1 FR-AUTH-2 FR-AUTH-4 FR-AUTH-16 INV-AUTH-5 FR-EVENTS-49
 """
 
 from __future__ import annotations
@@ -62,19 +62,44 @@ def _closed_db_env(tmp_path: Path, password: str = CANARY, **config: Any) -> dic
     return cli_env(Pg("127.0.0.1", _free_port(), "postgres", "", "postgres"), cfg, secrets, run)
 
 
-def test_mcp_role_exits_2(tmp_path: Path) -> None:
-    r = _run(_closed_db_env(tmp_path), "--role", "mcp")
-    assert r.returncode == 2
-    assert "mcp role arrives with SRV-MCP" in r.stdout + r.stderr
+def test_mcp_role_arguments(tmp_path: Path) -> None:
+    """Paired SRV-MCP FR-MCP-6/-7 (FR-AUTH-2 note): `--stdio` with `--bind`, or with another role, is
+    an argument error (exit 2); `--stdio` without a token exits 1 with one line and an empty stdout."""
+    env = _closed_db_env(tmp_path)
+    for args in (("--role", "mcp", "--stdio", "--bind", "127.0.0.1:9"), ("--role", "worker", "--stdio")):
+        assert _run(env, *args).returncode == 2, args
+    r = _run(env, "--role", "mcp", "--stdio")
+    assert r.returncode == 1 and r.stdout == ""
+    assert r.stderr.strip().splitlines()[-1] == "reader-server: token_invalid"
 
 
 @pytest.mark.parametrize(
-    "args", [["--role", "api", "--lane", "judge"], ["--role", "worker", "--lane", "fast"]]
+    "args",
+    [
+        ["--role", "api", "--lane", "judge"],
+        ["--role", "api", "--lane", "notify"],
+        ["--role", "worker", "--lane", "fast"],
+    ],
 )
-def test_lane_only_main_or_judge_and_only_for_the_worker(tmp_path: Path, args: list[str]) -> None:
-    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-9): `--lane main|judge` only with `--role worker`."""
+def test_lane_only_a_lanes_key_and_only_for_the_worker(tmp_path: Path, args: list[str]) -> None:
+    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-9, FR-EVENTS-49): `--lane` takes the keys of `LANES` and only
+    with `--role worker`."""
     r = _run(_closed_db_env(tmp_path), *args)
     assert r.returncode == 2
+
+
+def test_the_worker_lane_choices_are_the_lanes_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-AUTH-2 (paired SRV-EVENTS FR-EVENTS-49): `--lane` choices are `reader.jobs.lanes.LANES` (main,
+    judge, notify), and each reaches `_run_worker`."""
+    from reader.jobs.lanes import LANES
+    from reader.serve import main
+
+    seen: list[str] = []
+    monkeypatch.setattr(main, "_run_worker", lambda env, lane="main": seen.append(lane))
+    monkeypatch.setattr(main.Env, "read", classmethod(lambda cls, environ: None))
+    for lane in LANES:
+        assert main.run(["--role", "worker", "--lane", lane], {}) == 0
+    assert seen == list(LANES) == ["main", "judge", "notify"]
 
 
 def test_lane_defaults_to_main_and_reaches_the_worker(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -421,6 +446,9 @@ def test_serving_logs_show_third_party_errors_without_stack_or_args(
     from reader.serve.main import serving_logs
 
     serving_logs()
+    # Records of tasks that earlier tests left unretrieved are collected here, not in our window: drop them.
+    gc.collect()
+    capsys.readouterr()
     secret = "CANARY-arg-" + "y" * 12
 
     def fail() -> None:
@@ -456,7 +484,8 @@ def test_serving_logs_show_third_party_errors_without_stack_or_args(
 
 
 def _unretrieved_task_exception(detail: str) -> None:
-    """asyncio's own record: the task repr, with the exception text, sits in record.msg after a newline."""
+    """asyncio's record for a task nobody retrieved: the loop's exception handler gets the message, the task
+    and the exception, the call Task.__del__ makes (Green note 2026-12-08 in SRV-AUTH)."""
 
     async def boom() -> None:
         raise ValueError(detail)
@@ -466,7 +495,9 @@ def _unretrieved_task_exception(detail: str) -> None:
         task = loop.create_task(boom())
         loop.run_until_complete(asyncio.sleep(0.01))
         assert task.done()
-        del task
-        gc.collect()
+        exc = task.exception()
+        loop.call_exception_handler(
+            {"message": "Task exception was never retrieved", "exception": exc, "future": task}
+        )
     finally:
         loop.close()

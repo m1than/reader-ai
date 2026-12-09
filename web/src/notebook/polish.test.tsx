@@ -243,7 +243,7 @@ describe('lesson page header and states (FR-NOTEBOOK-11, FR-NOTEBOOK-12)', () =>
     const sha = String(lessons().lesson.lesson.latest_sha256);
     await mount((url) => (url === '/api/lessons/w01' ? json(200, lessons().lesson) : url.endsWith(sha) ? json(200, notebook()) : json(404, {})));
     await waitFor(() => expect(within(page()).getByRole('heading', { level: 1 })).toBeTruthy());
-    expect(within(crumbs()).getByRole('link', { name: 'Lessons' }).getAttribute('href')).toBe('/');
+    expect(within(crumbs()).getByRole('link', { name: 'Lessons' }).getAttribute('href')).toBe('/lessons');
     expect(document.querySelectorAll('main')).toHaveLength(1);
   });
 
@@ -256,14 +256,14 @@ describe('lesson page header and states (FR-NOTEBOOK-11, FR-NOTEBOOK-12)', () =>
   it('shows "Lesson not found" with only a way back on a 404', async () => {
     await mount(() => json(404, { error: 'not_found' }));
     await waitFor(() => expect(within(page()).getByText('Lesson not found')).toBeTruthy());
-    expect(within(page()).getByRole('link', { name: 'Back to lessons' }).getAttribute('href')).toBe('/');
+    expect(within(page()).getByRole('link', { name: 'Back to lessons' }).getAttribute('href')).toBe('/lessons');
     expect(within(page()).queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('offers Retry and a way back when the lesson fails, and Retry refetches', async () => {
     const urls = await mount((url) => (url === '/api/lessons' ? json(200, { lessons: [] }) : json(500, { error: 'internal' })));
     await waitFor(() => expect(within(page()).getByText('The lesson could not be loaded.')).toBeTruthy());
-    expect(within(page()).getByRole('link', { name: 'Back to lessons' }).getAttribute('href')).toBe('/');
+    expect(within(page()).getByRole('link', { name: 'Back to lessons' }).getAttribute('href')).toBe('/lessons');
     expect(document.querySelectorAll('main')).toHaveLength(1);
     const before = urls.filter((u) => u === '/api/lessons/w01').length;
     await act(async () => {
@@ -275,6 +275,6 @@ describe('lesson page header and states (FR-NOTEBOOK-11, FR-NOTEBOOK-12)', () =>
   it('keeps the breadcrumbs on a lesson that is not published yet', async () => {
     await mount(() => json(200, { lesson: { ...lessons().lesson.lesson, latest_sha256: null }, revisions: [] }));
     await waitFor(() => expect(within(page()).getAllByText(/not published yet/i).length).toBeGreaterThan(0));
-    expect(within(crumbs()).getByRole('link', { name: 'Lessons' }).getAttribute('href')).toBe('/');
+    expect(within(crumbs()).getByRole('link', { name: 'Lessons' }).getAttribute('href')).toBe('/lessons');
   });
 });

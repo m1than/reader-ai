@@ -1,0 +1,93 @@
+# VEC-AUTHORING-1: the run states (SRV-PIPELINE FR-PIPELINE-6, runs.py derive) and g2_state (FR-PIPELINE-36, runs.py
+# g2_state) crossed with the screen each row shows. Checked against server/src on V/web-authoring (2026-12-08):
+# - g2_state is null exactly while the run is unfinished or cancelled (runs.py:331-332); every finished run, a
+#   budget-stopped one included, has one (runs.py:333-342).
+# - the run state of a finished run: budget_exhausted when budget_refused is set; else converged when the stop is
+#   passed (or the run predates ORDER_VERSION) and g2.blocking_open is 0; else open_findings (runs.py:361-366). So the
+#   run state does not decide g2_state: converged can be not_publishable and open_findings can be waiting.
+# - the stored g2 shapes: null (unfinished or cancelled); {publishable: false, failing: [], blocking_open: 0} for a run
+#   refused for budget before any notebook (steps.py:838); otherwise the six keys of steps.py:890-893 over g2.py
+#   report(). `prerequisites` is FR-PIPELINE-33's kb object or null; the rows use null (the screen does not read it).
+#   Runs finished before SRV-PIPELINE's graded revision lack `prerequisites` and `withdrawn`.
+# Run status line: the screen renders the reviewed run's own read through describeRun (web/src/app/compile/model.ts,
+# FR-UI-15's copy) and never mounts CompileControl; a retry or compile action is the link "Open the lesson to
+# compile" to /lessons/<lesson_id> (FR-AUTHORING-7).
+# Precedence: rows with run_state stage_failed or budget_exhausted show the run status line first; a
+# budget_exhausted row then shows the G2 block of its g2_state below it. "<n> blocking findings are open" is shown only
+# when blocking_open is above 0.
+
+rows:
+  - run_state: running
+    g2_state: null
+    g2: null
+    screen: >-
+      run status line "Compiling: <stage label>"; progress polling (FR-AUTHORING-9); no decision control
+  - run_state: stalled
+    g2_state: null
+    g2: null
+    screen: >-
+      run status line "Compiling: <stage label>"; progress polling; no decision control
+  - run_state: stage_failed
+    g2_state: null
+    g2: null
+    screen: >-
+      run status line "Compile stopped at <stage label>" with the lesson link in place of Retry; no G2 block
+  - run_state: cancelled
+    g2_state: null
+    g2: null
+    screen: >-
+      "This compile was cancelled."; no control
+  - run_state: budget_exhausted
+    g2_state: not_publishable
+    g2: { publishable: false, failing: [], blocking_open: 0 }
+    screen: >-
+      run status line "Compile stopped:" and the refusal's text, then the lesson link; below it the G2 block:
+      no failing code, no blocking line (0), Open the lesson link, Publish disabled with the not_publishable reason
+      (stopped before any notebook, steps.py:838)
+  - run_state: budget_exhausted
+    g2_state: not_publishable
+    g2: { publishable: false, failing: [stages.missing_fact_check, stages.missing_adversarial_review], labs_sha256: "<64 hex>", blocking_open: 0, prerequisites: null, withdrawn: 0 }
+    screen: >-
+      run status line "Compile stopped:" and the refusal's text, then the lesson link; below it the G2 block: each failing
+      code through the catalogue, no blocking line, Open the lesson link, Publish disabled with its reason
+  - run_state: converged
+    g2_state: waiting
+    g2: { publishable: true, failing: [], labs_sha256: "<64 hex>", blocking_open: 0, prerequisites: null, withdrawn: 0 }
+    screen: Publish this revision enabled (FR-AUTHORING-8); confirm dialog first
+  - run_state: converged
+    g2_state: stale
+    g2: { publishable: true, failing: [], labs_sha256: "<64 hex>", blocking_open: 0, prerequisites: null, withdrawn: 0 }
+    screen: stale rule of FR-AUTHORING-8 (link to the newer run, or compile-again text with the lesson link)
+  - run_state: converged
+    g2_state: published
+    g2: { publishable: true, failing: [], labs_sha256: "<64 hex>", blocking_open: 0, prerequisites: null, withdrawn: 0 }
+    screen: >-
+      "Published" (sha from the publish answer only); no control
+  - run_state: converged
+    g2_state: not_publishable
+    g2: { publishable: false, failing: [labs.unverified], labs_sha256: "<64 hex>", blocking_open: 0, prerequisites: null, withdrawn: 0 }
+    screen: >-
+      the failing code through the catalogue; no blocking line (0); Open the lesson link; Publish disabled with its
+      reason (passed stop with no open blocking finding, but a lab is unverified)
+  - run_state: open_findings
+    g2_state: not_publishable
+    g2: { publishable: false, failing: [claims.blocking], labs_sha256: "<64 hex>", blocking_open: 2, prerequisites: null, withdrawn: 0 }
+    screen: each failing code through the catalogue; "2 blocking findings are open"; Open the lesson link; Publish disabled with its reason
+  - run_state: open_findings
+    g2_state: waiting
+    g2: { publishable: true, failing: [], labs_sha256: "<64 hex>", blocking_open: 0, prerequisites: null, withdrawn: 0 }
+    screen: >-
+      Publish this revision enabled (FR-AUTHORING-8), as for converged: the run stopped at loop_limit with a clean
+      report (runs.py:361-366 gives open_findings, runs.py:333 gives waiting)
+  - run_state: converged
+    g2_state: not_publishable
+    g2: { publishable: false, failing: [stages.missing_rules], labs_sha256: "<64 hex>", blocking_open: 0 }
+    screen: >-
+      a run finished before the graded revision (no prerequisites, no withdrawn): the failing code, no blocking line,
+      Publish disabled with its reason; the client parses it
+  - run_state: converged
+    g2_state: null
+    g2: null
+    screen: >-
+      "This run has no review report." (defensive: both finishing paths store a g2 and g2_state is null only while a
+      run is unfinished or cancelled, so this row should not occur)

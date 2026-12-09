@@ -19,7 +19,7 @@ test('no CSP violation on the lesson list and the W01 lesson (INV-UI-4)', async 
   page.on('console', (m) => {
     if (m.type() === 'error') consoleErrors.push(m.text());
   });
-  await page.goto('/');
+  await page.goto('/lessons');
   // Design pass: the course title also appears in the sidebar and the Continue block; wait for its list group.
   await expect(page.locator('#content #course-c-fixture')).toBeVisible();
   await page.goto('/lessons/w01');
@@ -41,7 +41,7 @@ for (const width of [1280, 390])
     await collectViolations(page);
     const csp = () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp.slice());
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/lessons');
     await expect(page.locator('#content #course-c-fixture')).toBeVisible();
 
     await page.getByRole('button', { name: /^Account menu for / }).click();

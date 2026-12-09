@@ -3,10 +3,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import type { Decorator } from '@storybook/react-vite';
+import { useEffect, type ReactNode } from 'react';
 import { createSignupsApi } from '../accounts/api';
 import { createApi } from '../app/api';
 import { ServicesContext } from '../app/context';
 import type { KernelController, KernelState } from '../notebook/kernel';
+import { setTransport } from '../session/api';
 
 export const themed =
   (mode: 'light' | 'dark'): Decorator =>
@@ -37,6 +39,18 @@ export const stubFetch =
     return Object.hasOwn(routes, url) ? json(routes[url]) : json({ error: 'not_found' }, 404);
   };
 
+/**
+ * A story `beforeEach` that hides `EventSource` while the story renders, so a live-wake hook (WEB-AUTHORING
+ * FR-AUTHORING-10) opens no stream: a story makes no api request (FR-UI-36). Returns the cleanup that restores it.
+ */
+export const withoutEventSource = (): (() => void) => {
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'EventSource');
+  Reflect.deleteProperty(globalThis, 'EventSource');
+  return () => {
+    if (real !== undefined) Object.defineProperty(globalThis, 'EventSource', real);
+  };
+};
+
 /** A fetch that never answers (loading states). */
 export const pendingFetch: typeof fetch = () => new Promise<Response>(() => undefined);
 
@@ -50,14 +64,29 @@ export const withServices =
     const api = createApi(deps);
     const signups = createSignupsApi(deps);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The story's fetch is also the session module's transport (its calls go through one, FR-SESSION-1; views that do not
+    // mount the shell's hook, like the home's step view, read it directly), so a story's session, plan and revision calls
+    // are answered by the stub, never by the network. The transport is a module global: it is reset when the story unmounts.
     return (
-      <ServicesContext.Provider value={{ api, signups, notify: () => undefined, navigateAway: () => undefined }}>
-        <QueryClientProvider client={client}>
-          <Story />
-        </QueryClientProvider>
-      </ServicesContext.Provider>
+      <StoryTransport fetchFn={fetchFn}>
+        <ServicesContext.Provider value={{ api, signups, http: deps, notify: () => undefined, navigateAway: () => undefined }}>
+          <QueryClientProvider client={client}>
+            <Story />
+          </QueryClientProvider>
+        </ServicesContext.Provider>
+      </StoryTransport>
     );
   };
+
+/** Sets the session module's transport before the story's children run their effects, and clears it when the story unmounts. */
+function StoryTransport({ fetchFn, children }: { fetchFn: typeof fetch; children: ReactNode }) {
+  setTransport(fetchFn);
+  useEffect(() => {
+    setTransport(fetchFn);
+    return () => setTransport(null);
+  }, [fetchFn]);
+  return children;
+}
 
 /** A kernel controller that holds a fixed state and does nothing. */
 export const staticController = (cells: KernelState['cells'] = {}): KernelController => {

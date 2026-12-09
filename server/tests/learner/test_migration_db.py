@@ -131,7 +131,7 @@ async def test_downgrade_drops_exactly_the_three_tables(pg: Pg, tmp_path: Path) 
         from sqlalchemy import text
 
         heads = {r["version_num"] for r in await rows(w, "SELECT version_num FROM alembic_version")}
-        assert "learner_0001" in heads
+        assert "learner_0002" in heads  # the branch head since diagram_revision (FR-LEARNER-2)
         migration = importlib.import_module("reader.learner.migrations.learner_0001")
         assert migration.depends_on == "lessons_0001"
         assert migration.branch_labels == ("learner",)

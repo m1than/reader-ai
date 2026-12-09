@@ -44,7 +44,11 @@ mkdir -p "$OUT"
 section "observability (SRV-OBS)"
 check "api answers /api/healthz" curl -fsSk "$READER_URL/api/healthz"
 args=(--project "$PROJECT" --out "$OUT")
-if ((BROWSER)); then args+=(--browser "$ROOT/e2e/live/lib/obs_browser.mjs"); fi
+if ((BROWSER)); then
+  # obs_browser.mjs resolves Playwright from the live suite
+  check "the live suite's npm dependencies installed" node_modules "$ROOT/e2e/web/live"
+  args+=(--browser "$ROOT/e2e/live/lib/obs_browser.mjs")
+fi
 if ((CREDIT)); then args+=(--with-credit); fi
 rc=0
 (cd "$ROOT" && uv run --project server python -I e2e/live/lib/obs_live.py "${args[@]}") >"$OUT/obs.txt" 2>&1 || rc=$?
@@ -56,6 +60,7 @@ while IFS= read -r l; do
     SKIP\ *) printf '  \033[33mSKIP\033[0m %s\n' "${l#SKIP }"; SKIPPED+=("${l#SKIP }") ;;
   esac
 done <"$OUT/obs.txt"
-((rc == 0)) || [[ $LIVE_FAIL -gt 0 ]] || check "obs_live.py exited cleanly" false
+crashed() { tail -n 3 "$OUT/obs.txt"; return 1; }   # the last lines name what stopped it
+((rc == 0)) || [[ $LIVE_FAIL -gt 0 ]] || check "obs_live.py exited cleanly" crashed
 printf '\nSKIP: %d check(s) could not run on this stack (not counted as passes)\n' "${#SKIPPED[@]}"
 summary

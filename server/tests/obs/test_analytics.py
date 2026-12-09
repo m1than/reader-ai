@@ -319,7 +319,7 @@ _HOSTILE_DOCS = st.one_of(
 )
 
 
-@settings(max_examples=200, suppress_health_check=[HealthCheck.too_slow])
+@settings(max_examples=200, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(
     name=st.sampled_from(["job tutor.answer", "job pipeline.stage", "agent.call", "job.session", "verify.lab",
                           "GET other", "find.retrieve", "find.select", "find"]),

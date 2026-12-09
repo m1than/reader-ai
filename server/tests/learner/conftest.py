@@ -353,6 +353,10 @@ ITEMS = {
     "k2": ("f01-check", "check", "number", "con:catch-up-probability"),
     "k3": ("f01-check", "check", "exact", "con:catch-up-probability"),
     "k4": ("f01-check", "check", "self", "con:longest-chain"),
+    "g1": ("f01-check", "check", "graph", "con:catch-up-probability"),
+    "c1": ("f01-check", "check", "choice", "con:second"),
+    "c2": ("f01-check", "check", "choice", "con:second"),
+    "g": ("f01-check", "check", "graph", "con:second"),
 }
 CORRECT = {"k1": 0, "k2": 0.628, "k3": "Poisson", "q2": 1}
 WRONG = {"k1": 1, "k2": 0.7, "k3": "Gauss", "q2": 0}
@@ -447,3 +451,75 @@ def answer(
         event["response"] = response
     event.update(extra)
     return event
+
+
+def shown(session: str, cell: str, diagram: str, **extra: Any) -> dict[str, Any]:
+    return {"kind": "diagram_shown", "session_id": session, "cell_id": cell, "diagram_id": diagram, **extra}
+
+
+def drawn(session: str, cell: str, diagram: str, pairs: list[list[str]], **extra: Any) -> dict[str, Any]:
+    return {
+        "kind": "diagram_drawn",
+        "session_id": session,
+        "cell_id": cell,
+        "diagram_id": diagram,
+        "pairs": pairs,
+        **extra,
+    }
+
+
+# ---- diagrams (SRV-LESSON VEC-LESSON-5's base diagrams on F01's graded notebook; ADR-0047) -----------------
+
+
+def diagram_specs() -> list[dict[str, Any]]:
+    """VEC-LESSON-5's base diagrams: dia:fork (concept con:longest-chain, shown by f01-explain, blank e2) and
+    dia:graph (named by a graph item, shown by no cell)."""
+    base = YAML(typ="safe", pure=True).load((LESSON_FIXTURES / "diagrams.yaml").read_text(encoding="utf-8"))
+    return copy.deepcopy(base["base_ops"][0]["value"])
+
+
+GRAPH_ITEM: dict[str, Any] = {
+    "id": "g1",
+    "text": "Draw every causes arrow between these.",
+    "concepts": ["con:catch-up-probability"],
+    "answer": {"type": "graph", "diagram": "dia:graph", "rel": "causes"},
+}
+
+
+def diagram_notebook(fork_concept: str | None = None) -> bytes:
+    """F01 with VEC-LESSON-4's graded ops, dia:fork shown by f01-explain (concept `fork_concept` when given),
+    and the graph item g1 of f01-check naming dia:graph (causes; key (x,y), (y,x), (y,z))."""
+    doc = json.loads(graded_notebook())
+    doc["metadata"]["reader"]["diagrams"] = diagram_specs()
+    if fork_concept is not None:
+        fork = next(d for d in doc["metadata"]["reader"]["diagrams"] if d["id"] == "dia:fork")
+        fork["concept"] = fork_concept
+    cell = {c["id"]: c for c in doc["cells"]}
+    cell["f01-explain"]["metadata"]["reader"]["diagram"] = "dia:fork"
+    cell["f01-check"]["metadata"]["reader"]["items"].append(copy.deepcopy(GRAPH_ITEM))
+    return json.dumps(doc, ensure_ascii=False).encode("utf-8")
+
+
+def route_notebook() -> bytes:
+    """A check cell of g (graph, dia:graph), c1 (choice) and c2 (choice), all on con:second, and no recall
+    card: the review pool of con:second is [g, c1, c2], and its route list is [c1, g, c2] (FR-LEARNER-13)."""
+    graph = {**GRAPH_ITEM, "id": "g", "concepts": ["con:second"]}
+    items = [graph, choice_item("c1", "con:second"), choice_item("c2", "con:second")]
+    doc = json.loads(graded_notebook(items))
+    doc["metadata"]["reader"]["diagrams"] = [s for s in diagram_specs() if s["id"] == "dia:graph"]
+    doc["cells"] = [c for c in doc["cells"] if c["id"] != "f01-recall"]
+    return json.dumps(doc, ensure_ascii=False).encode("utf-8")
+
+
+async def diagram_learner(w: World, prefix: str = "d", fork_concept: str | None = None) -> str:
+    """A learner whose current lesson 1 is diagram_notebook(fork_concept)."""
+    handle = await fresh_learner(w, prefix)
+    w.shas[handle] = await write(w, handle, w.lessons[handle], diagram_notebook(fork_concept))
+    return handle
+
+
+async def route_learner(w: World, prefix: str = "r") -> str:
+    """A learner whose current lesson 1 is route_notebook()."""
+    handle = await fresh_learner(w, prefix)
+    w.shas[handle] = await write(w, handle, w.lessons[handle], route_notebook())
+    return handle

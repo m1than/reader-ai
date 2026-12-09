@@ -66,6 +66,10 @@
 # tests/pipeline/test_pipeline_obs_db.py follows the new step order and counts; no FR-OBS text and no oracle's rule
 # changes. `reader.obs.attributes.SPEC_CODES` gains SRV-PIPELINE's `loop_cap_run`, `loop_cap_task` and
 # `loop_cap_month` (test_allowlist.py reads SRV-PIPELINE's `errors`, unchanged).
+# Paired note (2026-12-07, V/pipeline-graded, SRV-PIPELINE graded_revision): a run that stops `passed` runs one more
+# model step, `prerequisites`, before `findings`, so test_pipeline_obs_db.py counts 11 job roots for
+# one-loop-converges (was 10); no FR-OBS text and no oracle's rule changes. `reader.prerequisites` is not registered
+# in analytics.yaml's `prompts` yet (FR-OBS-18's `version_of` gives None for it; registering it is this spec's task).
 #
 # ADR-0039 revision (V.kl-obs-spans), drafted 2026-11-26, promoted at Red on V/kl-obs-spans (deep-reviewer round 8
 # VERDICT approve): FR-OBS-36..43, INV-OBS-6..8, VEC-OBS-7/-8 and the new tables are in `requirements`,
@@ -226,7 +230,10 @@ requirements:
       drops that batch and returns FAILURE. Spans from the Agent SDK's CLI do not pass through this exporter (the CLI
       exports to Rotel itself); FR-OBS-6 bounds what they carry. After validation the exporter derives the MLflow
       keys of FR-OBS-12 and FR-OBS-18 from the span's name and its validated attributes, by VEC-OBS-4's tables; a
-      caller key starting with `mlflow.` or equal to `session.id` is unlisted and removed like any other.
+      caller key starting with `mlflow.` or equal to `session.id` is unlisted and removed like any other. The
+      `tasks` catalog is reader.yaml's `tasks` keys plus SRV-CONFIG FR-CONFIG-31's defaulted task names (paired
+      change, V.goal-agent-line, ADR-0046 Rework row 4), so a call of a defaulted task (the goal intake with no
+      `tasks.intake` in the file) keeps `reader.task` on its `agent.call` span. [unit] tests/obs/test_task_catalog.py.
   - id: FR-OBS-3
     text: >-
       HTTP and WebSocket spans. An ASGI middleware (`reader.obs.asgi.TraceMiddleware`, installed outermost by the api
@@ -1908,6 +1915,10 @@ invariants:
       test_allowlist.py import each other at module level as modules, not inside a @given body: a first import there
       declared the other file's @given tests inside a running one and failed Hypothesis' nested_given health check
       when either property test ran alone. Strategies, example counts and assertions are unchanged.
+      Green note 2026-12-08 (code review round 2): test_hostile_inputs_derive_only_valid_keys (tests/obs/test_analytics.py)
+      has `deadline=None`, as test_align_guard.py already has. It failed once in one run of tools/ci-local.sh under the
+      parallel suite (the failure text was not captured) and passed on rerun, alone and in the obs set. The flake
+      predates the B4 wiring; the deadline removal is the fix for a timing-based failure, not a proven cause. Strategies, example count and assertions are unchanged.
   - id: INV-OBS-2
     text: >-
       Canary. With book-text, question, answer, system-prompt, run_token and secret canaries placed in a request path
@@ -2009,8 +2020,9 @@ nfr:
 
 vectors:
   - id: VEC-OBS-1
-    source: "Hand-derived from FR-OBS-3, -5, -6 and the route, kind and error catalogs: span name patterns, attribute keys with types, value rules and span kinds, and job_args per kind. ADR-0039 amendment (V.kl-obs-spans, 2026-11-26): spec/fixtures/SRV-OBS/attributes.yaml gains: the span names `find`, `find.route`, `find.retrieve`, `find.preselect`, `find.judge_wait`, `find.select`, `pack.build`, `link.run`; every key of FR-OBS-36 and -37 with its rule and its spans in `keys_by_span`; `key_families` (`reader.doc.<i>.{uri, sha256, tokens, judged}`, i 0..24; uri pattern `^reader://(spn:[0-9a-f]{64}:p[0-9]{1,5}:[0-9]{1,7}-[0-9]{1,7}(#[0-9]{1,4})?|(fnd|les):<uuid>|h/[0-9a-f]{64})$`); `reader.find.filter.concept_uri` with the `reader://h/<64 hex>` pattern only (no clear concept key); the catalogs `find_routes`, `facet_values.<facet>`, `topic_paths` and `judge_slots`; `reader.policy_version` on job roots and `reader.eval_id` on `obs.eval` roots; `job_args` for `judge.find` {input_sha256: reader.judge.input_sha256}, `obs.eval` {eval_id: reader.eval_id}, `obs.eval_run`, `obs.eval_sample`, `obs.judge_score` and `obs.align` {} and the pack-build kinds SRV-INGEST declares ({} unless that spec lists an id). The resource is unchanged: `worker-judge` runs `reader-server --role worker` with a queue restriction (kl_open_points 2), so its spans carry `service.name: reader-worker`. Paired SRV-INGEST change (V.kl-ingest-packs, 2026-11-27): `job_args` lists SRV-INGEST's pack kinds `ingest.seqmap`, `ingest.reanchor`, `ingest.gc`, `ingest.gc_pack`, `ingest.gc_overlay`, `ingest.purge` and `ingest.reconcile`, each {} (SRV-INGEST lists no id; no argument, and no text, reaches a span). Paired SRV-INGEST change (V.kl-prefixes, 2026-11-30, FR-INGEST-47): `job_args` lists `ingest.prefix` {} (its args are ids and numbers; none is copied to a span). Paired SRV-LEARNER change (S6.SRV-LEARNER, 2026-12-05, FR-LEARNER-20): `job_args` lists `learner.diagnose` and `learner.idle`, each {} (a learner's ids are learner data and never reach a span). Paired SRV-GOAL change (S6.SRV-GOAL, 2026-12-06, FR-GOAL-21): `job_args` lists `goal.turn` and `goal.sweep`, each {} (their args are a call id and a slot number; none reaches a span, and no goal text is ever an argument)."
+    source: "Hand-derived from FR-OBS-3, -5, -6 and the route, kind and error catalogs: span name patterns, attribute keys with types, value rules and span kinds, and job_args per kind. ADR-0039 amendment (V.kl-obs-spans, 2026-11-26): spec/fixtures/SRV-OBS/attributes.yaml gains: the span names `find`, `find.route`, `find.retrieve`, `find.preselect`, `find.judge_wait`, `find.select`, `pack.build`, `link.run`; every key of FR-OBS-36 and -37 with its rule and its spans in `keys_by_span`; `key_families` (`reader.doc.<i>.{uri, sha256, tokens, judged}`, i 0..24; uri pattern `^reader://(spn:[0-9a-f]{64}:p[0-9]{1,5}:[0-9]{1,7}-[0-9]{1,7}(#[0-9]{1,4})?|(fnd|les):<uuid>|h/[0-9a-f]{64})$`); `reader.find.filter.concept_uri` with the `reader://h/<64 hex>` pattern only (no clear concept key); the catalogs `find_routes`, `facet_values.<facet>`, `topic_paths` and `judge_slots`; `reader.policy_version` on job roots and `reader.eval_id` on `obs.eval` roots; `job_args` for `judge.find` {input_sha256: reader.judge.input_sha256}, `obs.eval` {eval_id: reader.eval_id}, `obs.eval_run`, `obs.eval_sample`, `obs.judge_score` and `obs.align` {} and the pack-build kinds SRV-INGEST declares ({} unless that spec lists an id). The resource is unchanged: `worker-judge` runs `reader-server --role worker` with a queue restriction (kl_open_points 2), so its spans carry `service.name: reader-worker`. Paired SRV-INGEST change (V.kl-ingest-packs, 2026-11-27): `job_args` lists SRV-INGEST's pack kinds `ingest.seqmap`, `ingest.reanchor`, `ingest.gc`, `ingest.gc_pack`, `ingest.gc_overlay`, `ingest.purge` and `ingest.reconcile`, each {} (SRV-INGEST lists no id; no argument, and no text, reaches a span). Paired SRV-INGEST change (V.kl-prefixes, 2026-11-30, FR-INGEST-47): `job_args` lists `ingest.prefix` {} (its args are ids and numbers; none is copied to a span). Paired SRV-LEARNER change (S6.SRV-LEARNER, 2026-12-05, FR-LEARNER-20): `job_args` lists `learner.diagnose` and `learner.idle`, each {} (a learner's ids are learner data and never reach a span). Paired SRV-GOAL change (S6.SRV-GOAL, 2026-12-06, FR-GOAL-21): `job_args` lists `goal.turn` and `goal.sweep`, each {} (their args are a call id and a slot number; none reaches a span, and no goal text is ever an argument). Integration note 2026-12-08 (wave5 merge of A1): `job_args` lists `dev.sleep` (SRV-EVENTS FR-EVENTS-46), `notify.deliver` and `notify.pump` (SRV-NOTIFY FR-NOTIFY-6, -11), each {}: their args are ids, a nonce and a bound, and none is copied to a span."
     file: spec/fixtures/SRV-OBS/attributes.yaml
+    b4_wiring: "2026-12-08: job_args also lists habit.cues and habit.send_cue as {} (SRV-HABIT FR-HABIT-11, SRV-EVENTS FR-EVENTS-51); reader.obs.attributes.JOB_ARGS gains the same two entries after notify.pump; habit.cues is traced false, listed for the catalogue's completeness as obs.health is. No attribute key, span name or rule changes."
   - id: VEC-OBS-2
     source: "spikes/cli-otel-content/results/20261124T002020/report.json, mode agent-env: the bundled CLI 2.1.330's span names, attribute keys and resource keys under FR-OBS-6's environment (stub upstream, fake credential); the WebSearch run's tool spans from spikes/web-search-otel/results/20261124T122933/report.json, mode content-off"
     file: spec/fixtures/SRV-OBS/cli-span-keys.yaml
@@ -2781,6 +2793,59 @@ tutor_prompt_v3:
   tests_planned:
     - "change spec/fixtures/SRV-OBS/analytics.yaml prompts.reader.tutor; test_analytics.py's PROMPTS == VEC-OBS-4 case (unchanged code)"
 
+# ---- V.goal-obs-auth (2026-12-07, V/learning-rev): ADR-0046 (accepted 2026-12-05) Rework row 6 and the paired
+# registry line of SRV-TUTOR goal_tutor_revision. Privacy (ADR-0046 D6): deep-reviewer rounds until VERDICT approve.
+# The texts replace or extend the in-force texts of the revised ids when approved and promoted with the Red tests.
+goal_canary_revision:
+  task: V.goal-obs-auth
+  branch: V/learning-rev
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-07
+  promotion: "Promoted with the Red tests (2026-12-07): the INV-OBS-2 text below is normative together with the in-force text; tests: tests/goal/test_observability_db.py (unchanged), tests/tutor/test_tutor_goal_obs_db.py, tests/agent/test_goal_canary_db.py. Green: one stray noqa comment removed from the tutor walk (ruff RUF100), no oracle changed."
+  review: "deep-reviewer (Fable): round 1 on d2c6d535 changes, 2 blocking (a goal answer linked to the wrong prompt through linked_prompts; a compile stand-in that could pass without reaching the model); fixed in ed8b906b with the notes. Round 2 on ed8b906b: VERDICT approve, 0 blocking; its note (mirror the answer-v4 registration gate) is in kept_unchanged. Blocking counts: 2, 0. Approved by agent on that verdict."
+  adr: [ADR-0046, ADR-0032, ADR-0035, ADR-0038]
+  why: >-
+    ADR-0046 D6: "SRV-OBS INV-OBS-2's canary gains goal text in five places: the intake prompt, the tutor prompt and
+    answer, a compile stage's prompt, and the goal routes." Goal text is every goal field, the mission read and the
+    tutor's `closing_question` (D6). The forbidden list (Consequences) adds goal text in a span attribute, a log line,
+    an MLflow body or job arguments.
+  revised_ids: [INV-OBS-2]
+  kept_unchanged: >-
+    VEC-OBS-4 and FR-OBS-18: answer-v4.md is not registered and a goal answer carries no `reader.prompt.version`
+    (SRV-TUTOR goal_tutor_revision choice (5)), so no trace links a goal answer to the wrong prompt; registering
+    answer-v4 and linking goal answers is a follow-up for when the framing leaves `off`.
+  needs: "SRV-PIPELINE's revision that reads the goal into `draft` and `revise` (ADR-0046 Rework row 10, track A2) must extend this invariant's compile placement with the real stage input (input hash, provenance, `pipeline.stage` args and the pipeline's logs)."
+  proposed_revisions:
+    - id: INV-OBS-2
+      text: >-
+        As in force, plus the goal placements of ADR-0046 D6. With goal canaries (distinct strings) placed in every
+        goal field the learner writes through the goal routes that carry goal text (an intake answer, the approved
+        statement, an edit's fields, `use_contexts`, the course title the intake reads; the consent, redo, discard,
+        delete and re-ask-answer routes take no free text) and in a refused goal request; in the intake
+        prompt and the fake model's probe and statement (the `goal.turn` job); in the tutor's goal key (an approved
+        goal with `consent_tutor` under SRV-TUTOR FR-TUTOR-23 with `goal_framing` `all`) and in the fake model's
+        answer, its blocks and its `closing_question` (the `tutor.answer` job, on the answered path, on an
+        `output_invalid` reply and on a provider error); and in a compile stage's prompt
+        (a `draft` StageCall's system and user prompt carrying goal text, as ADR-0046 D5's mission read will once
+        SRV-PIPELINE's revision lands, through the real AgentProvider and its `agent.call` span with a fake CLI): no
+        goal canary is in any exported span name, attribute or event, any log record at DEBUG and above (its
+        formatted message and its exception text), or any job args (`job_keys.args` and every enqueued args object,
+        `obs.feedback` included); no `obs dropped` record is logged; and each walk exported spans and reached the
+        place the canary had to pass (so the oracle is not vacuous). The goal walks read spans from the in-memory
+        exporter behind the allow-list exporter rather than OTLP bytes at a receiver: that is the same filter the
+        OTLP path runs (export.py drops every unlisted key, every span event and every status description and logs
+        each drop), so a value the memory exporter never receives cannot reach the receiver; the OTLP-byte half in
+        force (test_canary.py) is unchanged. MLflow: the goal is never a prompt file, so no registration body can
+        hold it; the tutor's `obs.feedback` args are checked as job args. The three walks are three test files, each in
+        the directory whose fixtures it needs; the intake and goal-route walk is SRV-GOAL FR-GOAL-21's test, which
+        already asserts exactly this oracle. The compile placement is a stand-in until SRV-PIPELINE reads the goal
+        (ADR-0046 Rework row 10, track A2), whose revision must extend it with the real stage input.
+      tests_planned:
+        - "server/tests/goal/test_observability_db.py [api, fake Provider] (unchanged; FR-GOAL-21): the goal routes, a refused request, the intake prompt's answers and the fake model's probe and statement, both goal jobs"
+        - "server/tests/tutor/test_tutor_goal_obs_db.py [db]: three tutor questions with an approved goal whose statement and use context hold canaries, consent_tutor on, goal_framing `all`, through the real tutor.answer handler under obs_setup('worker') with log capture at DEBUG: (1) a fake model whose blocks and closing_question hold a canary — the StageCall's prompt holds the goal canary (the walk reached the prompt) and the row stores the closing question (it reached the store); (2) an output_invalid reply holding a canary, on the last attempt; (3) a provider error whose message holds a canary; for each: spans exported; no `obs dropped` record; no canary in any span name, attribute or event, any log record's formatted message or exception text, or any enqueued args"
+        - "server/tests/agent/test_goal_canary_db.py [db]: a `draft` StageCall whose system and prompt hold a goal canary through the real AgentProvider with a fake CLI under obs_setup('worker') and log capture at DEBUG: the fake CLI received the canary in both the system prompt and the prompt (the walk reached the model); one agent.call span exported; no `obs dropped` record; no canary in any span name, attribute or event, or any log record's formatted message or exception text"
+
 owner_notes:
   - "The dashboard is a second origin, https://localhost:8443, not https://localhost/traces/ (ADR-0032): MLflow's UI then runs its JavaScript outside the app's origin, so a flaw in it cannot call /api/* with your session (the app's Origin check refuses it). Your existing passkey session is reused: browsers send the localhost cookie to every port, and the api checks it, and the request's Origin, on every request to 8443."
   - "If 8443 shows 401, you are not signed in: open https://localhost, sign in with your passkey, and reload the dashboard. It does not redirect to the sign-in page itself."
@@ -2788,3 +2853,26 @@ owner_notes:
   - "With open sign-up (ADR-0031), other users' jobs are traced too: the dashboard at 8443 shows every user's job traces (ids, costs, timings, error codes; no handles, no text), and the summary page shows other users' dead system jobs marked `system`. Only you can open either."
   - "What the traces never hold: book text, prompts, answers, notebook code or output, tokens, secrets, user handles. What they hold: route templates, job kinds and ids, lesson/course/run/question ids, stage names, model ids, token counts, the ledger's per-call cost, the tutor's question state, child-span counts (claims, cells, citations, pages, chunks), durations, status and error codes. MLflow shows the per-call cost in its Cost column and Usage dashboard; /observability's lesson and run totals also count open reserves. MLflow's Prompts tab holds the repository's own static instruction files (never book text), and its Quality tab deterministic pass/fail results (ADR-0035)."
   - "Jaeger (ADR-0033) at https://localhost:8444 shows the same traces as a full-width waterfall; it keeps the newest 450 traces in memory and starts empty after any restart. MLflow stays the store."
+
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Paired change from SRV-HABIT FR-HABIT-11 and SRV-EVENTS
+# FR-EVENTS-51: the two habit job kinds join the catalogue, so VEC-OBS-1's `job_args` and `JOB_ARGS` list them.
+wiring_revision:
+  task: V/wiring (B4)
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
+  promotion: "Promoted 2026-12-08 on V/wiring: VEC-OBS-1 edited in place (habit.cues and habit.send_cue job_args). Agent-approved."
+  review: "deep-reviewer (Opus) 4 rounds, round 4 approve. Round 1: changes, 7 blocking (finding 5 is this block); all applied in 5123ab6a"
+  revised_ids: [VEC-OBS-1]
+  proposed_revisions:
+    - id: VEC-OBS-1
+      text: >-
+        As approved, plus `job_args` entries `habit.cues: {}` and `habit.send_cue: {}` after `notify.pump`, with the
+        comment "SRV-HABIT FR-HABIT-11 (paired, V/wiring): a slot, ids and a day; none is copied to a span".
+        `reader.obs.attributes.JOB_ARGS` gains the same two entries in the same place (`habit.cues` is `traced:
+        false`, listed for the catalogue's completeness as `obs.health` is). The event kinds of SRV-EVENTS
+        FR-EVENTS-50 are not job kinds and add nothing here. No attribute key, span name or rule changes.
+      tests_planned:
+        - "change spec/fixtures/SRV-OBS/attributes.yaml (VEC-OBS-1): job_args gains habit.cues {} and habit.send_cue {}"
+        - "server/tests/obs/test_allowlist.py (code unchanged): JOB_ARGS equals VEC-OBS-1's job_args, now with the habit kinds"
+        - "server/tests/obs/test_canary.py (code unchanged): set(JOB_ARGS) equals the catalogue's kinds (line 150), which now include habit.cues and habit.send_cue; every kind's job span is classed `job`"

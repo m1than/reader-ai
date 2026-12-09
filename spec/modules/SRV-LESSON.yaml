@@ -582,6 +582,10 @@ requirements:
       status=<200|304>`. A 404 answer has no record of its own (SRV-OBS FR-OBS-4's request line holds the route and
       the status); `blob_unavailable` keeps its WARNING. No record holds a course or lesson title, cell text,
       notebook bytes or a header value. [db] test_lessons_obs_db.py: each line once per read, with its values.
+  - id: FR-LESSON-36
+    text: >-
+      **The Mermaid fallback** (ADR-0047 D2). Promoted from `diagram_revision` (2026-12-08): its `proposed_requirements`
+      text of this id is normative. test_lessons_diagrams.py [unit], test_lessons_diagrams_db.py [db].
 
 invariants:
   - id: INV-LESSON-1
@@ -713,6 +717,9 @@ vectors:
     note: >-
       The expected items are the oracle: their order, ids, indexes, kinds, answer types, concepts and answers, and
       the notebook's `teaches` and `language`. F01 itself has no graded item.
+  - id: VEC-LESSON-5
+    source: "diagram_revision (2026-12-08): mutations of F01 with synthetic diagrams (placeholder labels, made-up span references), the expected write codes, the graded-item reads and the golden fallback blocks; no book text"
+    file: spec/fixtures/SRV-LESSON/diagrams.yaml
 
 test_levels:
   unit: "FR-LESSON-1, 2, 3, 5, 33, FR-LESSON-34's pure functions and VEC-LESSON-1..4 without a database (blobs in a temporary directory)."
@@ -903,3 +910,175 @@ graded_cells_revision:  # the review record of V.lesson-graded-cells (ADR-0041 R
   status: approved
   approved_by: agent
   approved_at: 2026-12-05
+
+# ---- V.diagram-server (2026-12-07, V/learning-rev): ADR-0047 (accepted by the owner 2026-12-06, confirm round 9)
+# Rework row 3. The texts below replace or extend the in-force texts of the revised ids, and the new ids join
+# `requirements` / `vectors`, when this block is approved and promoted with the Red tests (T5, H2). The shared
+# oracles are WEB-DIAGRAM's VEC-DIAGRAM-1 (spec/fixtures/WEB-DIAGRAM/specs.json: valid specs and the invalid label
+# cases) and VEC-DIAGRAM-3 (graph.yaml), taken byte for byte from V/web-diagram (WEB-DIAGRAM approved 2026-12-06).
+diagram_revision:
+  task: V.diagram-server
+  branch: V/learning-rev
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
+  review_model: gpt-6.2-astra  # fresh-context complex-spec re-review after changes-required findings
+  review: >-
+    GPT-6.2 Astra (fresh-context complex-spec review), 2 rounds: round 1 returned changes, one blocking (the rollback
+    regression test of FR-LESSON-4, fixed in 9af06ba4); round 2 at b0b60e8c returned VERDICT approve. Approved by
+    agent (2026-12-08) with the Red tests. The coordinator records the review in docs/progress.yaml V.diagram-server.
+  green: >-
+    Green, pure layer (2026-12-08): VEC-LESSON-1's schema (cell.schema.json, byte-identical in the package), FR-LESSON-1
+    step 7d, FR-LESSON-34's `graded_items` graph and `cell_diagrams`, and FR-LESSON-36's fallback, in
+    server/src/reader/lessons/schema.py; the database layer (FR-LESSON-2, -4 write and revert, the reads) follows.
+  red: >-
+    Red, database layer (2026-12-08, V/learning-rev): the database tests of this block carry their @trace in the new
+    file tests/lessons/test_lessons_diagrams_db.py (FR-LESSON-2, -4, -34), because the in-force files are not changed
+    (H2). The requirement texts are unchanged; the tests fail until the Green group for each lands.
+  green_db: >-
+    Green, database layer (2026-12-08): step 2b of FR-LESSON-4 (a new write stores the Mermaid fallback, a revert
+    restores the saved bytes), and graded_items_of's diagrams and graph keys (FR-LESSON-34), pass
+    tests/lessons/test_lessons_diagrams_db.py. Lint of that file: line lengths and the module docstring only.
+  promotion: >-
+    Promoted from this block (2026-12-08): FR-LESSON-36 joined `requirements` and VEC-LESSON-5 joined `vectors` as
+    stubs; their `proposed_requirements` and `proposed_vectors` texts are normative. The revised ids keep their
+    in-force entries; this block's texts replace them.
+  adr: [ADR-0047, ADR-0004, ADR-0041]
+  scope: "FR-LESSON-1 (step 7d), FR-LESSON-4 (step 2b), FR-LESSON-33, FR-LESSON-34, VEC-LESSON-1; new FR-LESSON-36 and VEC-LESSON-5"
+  revised_ids: [FR-LESSON-1, FR-LESSON-2, FR-LESSON-4, FR-LESSON-33, FR-LESSON-34, VEC-LESSON-1]
+  new_ids: [FR-LESSON-36, VEC-LESSON-5]
+  kept_unchanged: >-
+    Every stored revision stays valid: each new field is optional (`metadata.reader.diagrams`, a cell's `diagram`)
+    and the `graph` answer is a new branch of a check item's answer, so INV-LESSON-1 holds; F01 (VEC-LESSON-2) is
+    unchanged; a `diagnostic` question's answer keeps the four types (ADR-0047 D3: never a graph pretest).
+    ADR-0047 Rework row 3 names VEC-LESSON-3 and VEC-LESSON-4 as changing: both files and their tests stay as they
+    are, and every new case (graph and diagram cases, VEC-DIAGRAM-1's label cases, a graph item's read and a
+    revision's `diagrams`) is in the new VEC-LESSON-5, so no approved oracle moves. The compile-side rules (at most 1
+    graph item per concept and 2 per lesson, the concept in `teaches`, the 2 required items counted without graph
+    items, edge claims fact-checked) are SRV-PIPELINE's (ADR-0047 Rework row 5, track A2), not write refusals here; a
+    diagram on a `lab` or `check` cell is refused here by the schema (only `explain` and `tradeoff` carry
+    `diagram`). A revert (FR-LESSON-30) writes an old blob through FR-LESSON-4: an old blob holds no diagram, so step
+    2b leaves it unchanged, and a blob stored after this revision already holds its blocks, so step 2b is a no-op
+    by idempotency. In particular, a legacy diagram-free blob is never normalized during revert: FR-LESSON-30
+    restores the exact saved revision bytes, and its returned sha256, the appended revert step's sha256, and bytes
+    read back by that sha256 must all agree with the requested old revision.
+  cites: >-
+    Decided here (deep-reviewer round 1, finding 5): a diagram's `cite` is the span reference only, with no
+    `quote_sha256`, as WEB-DIAGRAM FR-DIAGRAM-5's exact keys and VEC-DIAGRAM-1 have it. FR-LESSON-32 does not collect
+    diagram cites (a locator without a hash names no pack, SRV-INGEST FR-INGEST-49), so a revision pins no pack for
+    them; SRV-INGEST's GC stays fail-closed (`gc.Seams.cited` unbound: every pack is cited), so no cited pack is
+    collected meanwhile. Resolving an edge cite to text for the fact-check of edge claims, and pinning its pack, are
+    SRV-PIPELINE's (ADR-0047 Rework row 5); if that needs a quote hash beside the cite, it is an amendment of
+    ADR-0047 D2, WEB-DIAGRAM FR-DIAGRAM-5 and this schema together (recorded as an open point for track A2 in
+    docs/progress.yaml V.diagram-server).
+  spike: "spikes/mermaid-fallback/RESULT.md (2026-12-07, $0): Mermaid 11.17.2 parses the golden block with the generated ids, quoted labels, `-->` and `---`; an unescaped `\"` mis-parses silently and a label holding `style`, `:`, `#` and `;` loses a character unless `:` is escaped, so FR-LESSON-36 escapes `:` too. From source: JupyterLab 4 renders only an info string exactly `mermaid` (the fallback shows as readable Mermaid source there); VS Code with the Markdown Mermaid extension renders it."
+  proposed_revisions:
+    - id: VEC-LESSON-1
+      text: >-
+        As in force, plus (ADR-0047 D2, D3): `$defs/diagram` — an object with exactly `id`, `nodes`, `edges` and the
+        optional `concept` and `blank`: `id` `^dia:[a-z0-9][a-z0-9_.-]*$` of at most 64 characters (`diagram_id`);
+        `concept` a concept id; `nodes` 2–12 objects with exactly `id`, `label` and the optional `concept` and
+        `cite`; `edges` 1–16 objects with exactly `id`, `from`, `to`, `rel` and the optional `label`, with a
+        required `cite`; `rel` in {causes, part_of, produces, flows_to, contrasts}; node and edge ids (and `from`,
+        `to` and `blank` entries) `^[a-z][a-z0-9_-]{0,31}$`; `cite` the `spn:` form of `span_ref`, with no
+        `quote_sha256` (`cites` above; step 7b parses it); every one of these anchored patterns also carries
+        `$defs/single_line`, so a trailing newline is refused as FR-LESSON-1 requires; a node label of 1–60 and an
+        edge label of 1–40 characters (code points), each matching `\S` (Python `re`, Unicode: a label of spaces or
+        U+00A0 alone is refused, as the web's `trim()` would empty it), none of U+0000–U+001F, U+007F–U+009F,
+        U+2028, U+2029, U+200B–U+200D, U+2060, U+FEFF, U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069 or a
+        backtick, and no `%%` (WEB-DIAGRAM FR-DIAGRAM-5's set); `blank` at most 28 distinct ids. `$defs/notebook_reader` gains `diagrams` (0–3 diagrams, chosen in ADR-0047). The kinds
+        `explain` and `tradeoff` gain the optional `diagram` (a `diagram_id`). `$defs/graph_answer` is
+        `{type: "graph", diagram: diagram_id, rel}` with `rel` in {causes, part_of, produces, flows_to} (no
+        `contrasts`) and no other key; a `check` item's `answer` is one of `$defs/answer` and `$defs/graph_answer`
+        (`$defs/check_answer`), while a `diagnostic` question keeps `$defs/answer`. Nothing approved is narrowed.
+      tests_planned: ["test_lessons_schema.py's equality test reads the new bytes (unchanged code); test_lessons_diagrams.py [unit] (VEC-DIAGRAM-1 and VEC-LESSON-5's schema cases, the boundary cases: a 64- and a 65-character diagram id, a 32- and a 33-character node id, a 60- and a 61-character node label, a 40- and a 41-character edge label, an astral-character label counted in code points, a trailing newline on a node id, a diagram id and a cite)"]
+    - id: FR-LESSON-1
+      text: >-
+        As in force, plus step (7d), after 7c, each refusal `cell_schema`: in each diagram of
+        `metadata.reader.diagrams`, the node and edge ids are distinct across nodes and edges, every edge's `from`
+        and `to` name a node, no edge joins a node to itself, no two edges share (from, to, rel), no two `contrasts`
+        edges join the same two nodes in either direction, and every `blank` entry names a node or an edge; the
+        diagram ids are distinct; a cell's `diagram` and a graph answer's `diagram` name a diagram of the
+        notebook; no two cells name the same diagram; no two graph answers name the same diagram (the reference
+        shown after one item's outcome would show the other's key); no cell names a diagram that a graph answer
+        names; and a graph answer's diagram has at least one edge with the answer's `rel`. Each `cite` parses as in
+        step 7b.
+      tests_planned: ["test_lessons_diagrams.py [unit]: VEC-DIAGRAM-1's valid specs validate inside a notebook that names none of them and its invalid cases (every label code-point range among them) are refused cell_schema there; every VEC-LESSON-5 `write` case"]
+    - id: FR-LESSON-2
+      text: "As in force; the canonical bytes and revision id are those of the notebook after FR-LESSON-4's step 2b, which leaves a notebook without diagrams and without fallback blocks unchanged. FR-LESSON-30 reverting any stored revision, including a legacy diagram-free revision, restores that revision's exact saved bytes and sha256; fallback normalization never rewrites a historical revision during revert."
+      tests_planned: ["test_lessons_diagrams_db.py [db] (the stored sha256 is that of the bytes read back)"]
+    - id: FR-LESSON-4
+      text: >-
+        As in force, plus step (2b) after validation for a newly written revision: the notebook passes through FR-LESSON-36's
+        `with_fallbacks`, and when that changes it, the result is validated again (FR-LESSON-1) and its canonical
+        bytes and sha256 are the revision's. FR-LESSON-30 revert is the exception: it restores the exact bytes of
+        the requested saved revision without running fallback normalization, so legacy diagram-free bytes remain
+        byte-for-byte intact; the returned sha256, appended `revert` step sha256, requested revision sha256 and
+        read-back bytes' sha256 are identical.
+      tests_planned: ["test_lessons_diagrams_db.py [db]: a write whose explain cell shows a diagram stores the block; a stale block (edited by hand) is rewritten from the spec; a block in a cell that shows no diagram is removed; the bytes read back and written again give the same sha256 and `created` false; a code cell's source holding the fence is untouched; a dangling or doubly shown diagram refused cell_schema and nothing written; seed a historical diagram-free F01 revision through the pre-revision write path with a stale marker that the new normalizer would remove; prove a new write strips the marker, then reverting to that historical revision restores its exact saved bytes without normalization and the returned sha256, new revert step sha256, requested old revision sha256 and bytes read by the returned sha256 all match"]
+    - id: FR-LESSON-33
+      text: >-
+        As in force, plus: an answer may also be `{type: "graph", diagram, rel}` on a `check` item only (never on a
+        `diagnostic` question), machine-graded by SRV-LEARNER (ADR-0047 D3); the notebook may hold
+        `metadata.reader.diagrams` (at most 3 `diagram/v1` specs) and an `explain` or `tradeoff` cell may show one
+        by naming it in `diagram`; a diagram a graph item names is shown by no cell (step 7d), so its edges, the
+        item's key, appear in no cell source and no fallback block.
+      tests_planned: ["test_lessons_diagrams.py [unit]: a graph answer on a diagnostic question refused; on a check item valid; `contrasts` as its rel refused"]
+    - id: FR-LESSON-34
+      text: >-
+        As in force, plus two read results. `Item` gains `graph`: for a `check` item whose answer type is `graph`,
+        `(nodes, key)` where `nodes` is the named diagram's node ids in spec order and `key` the sorted tuple of the
+        distinct ordered pairs (from, to) of its edges whose `rel` is the item's `rel` (at least one, step 7d); None
+        for every other item. The stored answer stays `{type, diagram, rel}`. `RevisionItems` gains `diagrams`: for
+        each diagram a cell shows, in cell order, `CellDiagram(diagram_id, cell_id, concept, nodes, edges, blank)`
+        with `concept` the diagram's concept or None, `nodes` the node ids in spec order, `edges` the tuple of
+        `(edge id, from, to, rel)` in spec order and `blank` its ids in spec order; a diagram no cell shows (a graph
+        item's) is not in it. The pure `reader.lessons.schema.cell_diagrams(notebook)` computes it. FR-LESSON-9
+        still returns the bytes with their keys; hiding a key is the UI's (WEB-DIAGRAM).
+      tests_planned: ["test_lessons_diagrams.py [unit]: graded_items over VEC-LESSON-5's lesson gives the graph item's (nodes, key) and None for the others; cell_diagrams gives the shown diagram and not the graph item's", "test_lessons_diagrams_db.py [db]: graded_items_of returns `diagrams` and the graph item's `graph` from a stored revision"]
+  proposed_requirements:
+    - id: FR-LESSON-36
+      text: >-
+        **The Mermaid fallback** (ADR-0047 D2; the notebook stays readable in Jupyter and VS Code, ADR-0004).
+        `reader.lessons.schema.with_fallbacks(notebook) -> notebook` is pure and idempotent. A cell source stored
+        as a list of lines is joined first; the result is a string (nbformat splits it again on write).
+        **Recognising a block** (`reader.lessons.schema.fallback_spans(source)`, exported for SRV-PIPELINE's
+        `to_compact`; the web re-implements it against VEC-LESSON-5's `sources` cases, so WEB-NOTEBOOK inherits the
+        oracle). The source is split into lines after each
+        `\n` (a line keeps its terminator; its content is the line without `\n` and without one trailing `\r`). An
+        **opening line**'s content is, in CommonMark's terms, a fence: up to 3 spaces, then a run of 3 or more
+        backticks or 3 or more tildes, then an info string which, trimmed of spaces and tabs, equals `mermaid
+        reader-diagram`. Its **closing line** is the first later line whose content is up to 3 spaces, then a run
+        of the same character at least as long as the opening run, then only spaces and tabs; without one the block
+        runs to the end of the source. The recogniser is line-based and does not track an enclosing fence: such a
+        line inside another fenced block is still an opening line (stated; a lesson has no reason to quote it).
+        **Removal.** In every `markdown` cell (never a code cell) every block is removed, whole lines from its
+        opening line through its closing line with that line's terminator (or to the end), scanning again from the
+        start after each removal until no opening line is left. After trimming trailing `\r` and `\n` from content
+        when a block was removed or the cell shows a diagram, the recognizer runs again; if trimming exposes an
+        opening line, removal and trimming repeat until neither operation changes the source. This is a deterministic
+        fixed point, so a source is never left with a marker that a second application would remove. **Appending.** For a cell whose
+        `metadata.reader.diagram` names a diagram, the result is what is left, then `\n\n` when that is not empty,
+        then one block written from the spec: the line ```` ```mermaid reader-diagram ````, `flowchart LR`, one line
+        per node in spec order `  n<i>["<label>"]` (generated ids `n1`, `n2`, … in spec order, never the spec's
+        ids, some of which Mermaid reserves), one line per edge in spec order, `  n<a> -->|"<text>"| n<b>` for a
+        directed rel and `  n<a> ---|"<text>"| n<b>` for `contrasts`, where `<text>` is the rel id, followed by `: `
+        and the edge label when it has one, and the closing line ```` ``` ```` with no newline after it; lines are
+        joined by `\n`. **Escaping** (each label and edge label, not the rel id or its `: `): `#` → `#35;` first,
+        then `"` → `#quot;`, `<` → `#lt;`, `>` → `#gt;`, `&` → `#amp;` and `:` → `#58;` (spikes/mermaid-fallback:
+        an unescaped quote mis-parses, and an unescaped colon lets Mermaid's style pre-pass eat a `;`). A label
+        cannot hold a backtick, `%%` or a line break (VEC-LESSON-1), so the block has exactly one opening and one
+        closing line. `reader.lessons.schema.parse_fallback(block) -> (labels, edges)` reads a block back (labels in
+        node order, edges as (from index, to index, rel, label or None)), decoding with one left-to-right pass of
+        `#(35|quot|lt|gt|amp|58);`; the parse-back equals the spec's graph. Mermaid 11.17.2 parses the golden
+        block (spikes/mermaid-fallback).
+      tests_planned:
+        - "test_lessons_diagrams.py [unit]: VEC-LESSON-5's golden block byte for byte and its `sources` cases (expected stored source for: a block then text, a block at the start, an unterminated block, the split-opener input, CRLF line ends, a trailing space after the info string, four backticks, tildes, a 3-space indent, a 4-space indent that is not a fence, and `Keep\n~~~mermaid reader-diagram\r\r\n```mermaid reader-diagram\nx\n````); for that exact input, one application reaches the fixed point with one stale block removed and a second application is byte-identical; with_fallbacks(with_fallbacks(x)) == with_fallbacks(x) and parse_fallback(block) equals the spec's graph, as Hypothesis properties over generated valid specs and sources (sources that hold stale blocks in any of those shapes, text after them and no trailing newline among them); a code cell holding the exact fence lines unchanged; exactly one opening and one closing line in a written block"
+  proposed_vectors:
+    - id: VEC-LESSON-5
+      source: "Written for this revision (2026-12-07): mutations of F01 with synthetic diagrams (placeholder labels, made-up span references), the expected write codes, the graded-item reads and the golden fallback blocks; no book text"
+      file: spec/fixtures/SRV-LESSON/diagrams.yaml
+  defers:
+    - "A Mermaid parse inside the test suite: Mermaid is not a dependency of the server or the web app yet (WEB-RENDER defers Mermaid to stage 4b); the spike's parse of the golden block stands until WEB-RENDER's renderer parses blocks in its own tests."
+    - "JupyterLab renders the block as Mermaid source, not as a diagram (its info string must be exactly `mermaid`; spikes/mermaid-fallback, from source). ADR-0047 fixes the info string `mermaid reader-diagram`, so this is the owner's question (docs/progress.yaml V.diagram-server `ask`), not a change here."
+    - "Diagram generation in compile (SRV-PIPELINE, ADR-0047 Rework row 5, track A2) and its `to_compact` removal of the blocks through `fallback_spans`."

@@ -1,4 +1,4 @@
-// @trace FR-UI-30 FR-UI-31
+// @trace FR-UI-30 FR-UI-31 FR-UI-35
 // The interface language (WEB-UI FR-UI-30, FR-UI-31): catalogues per area as data, their parity, Russian and English
 // plurals, the locale choice and the formatting locale, server enums through the owning catalogue, the collator, the
 // provider's switch and theme.js's resolver against the runtime's (node:vm).
@@ -46,7 +46,9 @@ const isPlural = (m: Message): m is Record<string, string> => typeof m === 'obje
 describe('catalogues (FR-UI-30)', () => {
   it('the glob finds exactly the areas of I18N_AREAS, each with an en and a ru module', async () => {
     const { I18N_AREAS } = await i18n();
-    expect(I18N_AREAS).toEqual(['app', 'app/observability', 'ui', 'notebook', 'render', 'tutor', 'import', 'import/plan', 'accounts', 'fresh', 'manage', 'kb']);
+    // FR-UI-35 adds SRV-GOAL's `goal` area; WEB-DIAGRAM (paired change) adds `diagram`; WEB-AUTHORING (FR-UI-30's
+    // revision) adds `authoring` after it; WEB-SESSION (session_revision) adds `session` last.
+    expect(I18N_AREAS).toEqual(['app', 'app/observability', 'ui', 'notebook', 'render', 'tutor', 'import', 'import/plan', 'accounts', 'fresh', 'manage', 'kb', 'goal', 'diagram', 'authoring', 'session']);
     expect([...catalogues('en').keys()].sort()).toEqual([...(I18N_AREAS ?? [])].sort());
     expect([...catalogues('ru').keys()].sort()).toEqual([...(I18N_AREAS ?? [])].sort());
   });

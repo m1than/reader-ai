@@ -23,6 +23,7 @@ CLEAN = [
     {"stage": "draft", "cost": 0.6},
     {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},
     {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 1},
+    {"stage": "prerequisites", "cost": 0.43},  # SRV-PIPELINE graded_revision: after a passed stop
 ]
 F01 = (Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "SRV-LESSON" / "F01.ipynb").read_bytes()
 F01_SHA = hashlib.sha256(F01).hexdigest()
@@ -305,6 +306,7 @@ async def test_run_history(pg: Pg, tmp_path: Path) -> None:
             assert set(listed[0]) == {
                 "run_id", "state", "created_at", "finished_at", "spent_usd", "cap_usd", "steps", "error",
                 "loops", "stop", "refused_limit",  # FR-PIPELINE-6 revised (ADR-0039)
+                "g2_state",  # FR-PIPELINE-36 (gates revision, paired note in SRV-PIPELINE)
             }
             assert (listed[0]["loops"], listed[0]["stop"], listed[0]["refused_limit"]) == (0, None, None)
             assert listed[0]["state"] == "stalled" and listed[1]["state"] == "converged"

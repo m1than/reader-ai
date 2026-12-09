@@ -27,7 +27,8 @@ from .conftest import BY_NAME_HINT, FIXTURES, Pg, client, lab_modes, load_yaml, 
 
 pytestmark = pytest.mark.anyio
 CASES = {c["name"]: c for c in load_yaml(FIXTURES / "loop-cases.yaml")["cases"]}
-RESERVES = load_yaml(FIXTURES / "loop-cases.yaml")["defaults"]["reserves"]
+DEFAULTS = load_yaml(FIXTURES / "loop-cases.yaml")["defaults"]
+RESERVES = DEFAULTS["reserves"]
 
 
 class Captured:
@@ -50,7 +51,8 @@ async def _compile(pg: Pg, tmp: Path, name: str, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(reader.jobs, "running", lambda: captured)
     case = CASES[name]
     with obs_setup("worker", enabled=enabled):
-        async with pipeline_env(pg, tmp, labs=case.get("labs", "pass"), floors=RESERVES) as env:
+        budgets = case.get("task_budgets", DEFAULTS["task_budgets"])  # VEC-PIPELINE-2's (graded_revision: draft 8)
+        async with pipeline_env(pg, tmp, labs=case.get("labs", "pass"), floors=RESERVES, task_budgets=budgets) as env:
             env.cli.scripts[:] = scripts_for(case["results"], case.get("labs", "pass"))
             env.verify.modes[:] = lab_modes(case["results"])
             await env.import_plan()
@@ -268,6 +270,7 @@ async def test_a_resumed_run_ends_again_with_end_2(pg: Pg, tmp_path: Path, monke
                 env.cli.scripts[:] = scripts_for([
                     {"stage": "fact_check", "cost": 0.24, "unsupported": 0, "contradicted": 0},
                     {"stage": "adversarial_review", "cost": 0.5, "blocking": 0, "nonblocking": 0},
+                    {"stage": "prerequisites", "cost": 0.43},  # SRV-PIPELINE graded_revision
                 ], "pass")
                 assert (await c.post(f"/api/compiles/{run}/resume")).status_code == 202
                 for _ in range(3):

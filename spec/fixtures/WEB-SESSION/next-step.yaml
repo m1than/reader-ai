@@ -1,0 +1,201 @@
+# VEC-SESSION-1 (WEB-SESSION FR-SESSION-4, FR-SESSION-5; INV-SESSION-1): next-step cases.
+# Source: hand-written from ADR-0010's Obvious and Easy rows. Synthetic ids, no source material.
+# Bodies are shaped as the routes return them (server/src/reader on V/web-session):
+#   plan     GET /api/habit/plan        habit/routes.py read_plan; entry.card is recall/routes.py card_json
+#   routes   GET /api/learner/routes    learner/routes.py read_routes (server order: created_at, oldest first)
+#   lessons  GET /api/lessons           lessons/routes.py list_lessons over lessons/manage.py lesson_json; the courses
+#            and their order come from it (`course_position`, ties by `course_id`); GET /api/courses is not read
+#   pointer  localStorage reader.session.resume.<owner_id> (FR-SESSION-5), or null
+#   revision_cells  per sha256, the cells of that revision as the client reads them from
+#                   GET /api/lessons/{lesson_id}/revisions/{sha256}: cell id, metadata.reader.kind, graded items
+# `expect.course_id` is the chosen course; `expect.step` the step; `expect.minutes_line` the home's minutes line
+# (null: no line). A case lists only the inputs it changes; the rest come from `base`.
+
+ids:
+  owner: 99999999-9999-4999-8999-999999999999
+  course_a: 11111111-1111-4111-8111-111111111111
+  course_b: 22222222-2222-4222-8222-222222222222
+  lesson_a1: a1000000-0000-4000-8000-000000000001
+  lesson_a2: a1000000-0000-4000-8000-000000000002
+  lesson_a3: a1000000-0000-4000-8000-000000000003
+  lesson_b1: b1000000-0000-4000-8000-000000000001
+
+base:
+  me: &me_learner {id: 99999999-9999-4999-8999-999999999999, handle: learner, role: learner, display_name: Learner, consent: {evaluation: false, tuning: false}}
+  plan: &plan_resume
+    day: "2026-12-08"
+    intention: null
+    studied_today: false
+    missed_yesterday: false
+    plan: normal
+    minutes: 30
+    entry: {kind: resume}
+  routes: &no_routes {routes: []}
+  lessons: &lessons
+    lessons:
+      - &a1 {lesson_id: a1000000-0000-4000-8000-000000000001, course_id: 11111111-1111-4111-8111-111111111111, course_title: Course A, ordinal: 1, title: A1, updated_at: "2026-12-01T10:00:00+00:00", latest_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", skipped: false, done: false, course_position: 0, version: 1}
+      - &a2 {lesson_id: a1000000-0000-4000-8000-000000000002, course_id: 11111111-1111-4111-8111-111111111111, course_title: Course A, ordinal: 2, title: A2, updated_at: "2026-12-02T10:00:00+00:00", latest_sha256: "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2", skipped: false, done: false, course_position: 0, version: 1}
+      - &a3 {lesson_id: a1000000-0000-4000-8000-000000000003, course_id: 11111111-1111-4111-8111-111111111111, course_title: Course A, ordinal: 3, title: A3, updated_at: "2026-12-03T10:00:00+00:00", latest_sha256: null, skipped: false, done: false, course_position: 0, version: 1}
+      - &b1 {lesson_id: b1000000-0000-4000-8000-000000000001, course_id: 22222222-2222-4222-8222-222222222222, course_title: Course B, ordinal: 1, title: B1, updated_at: "2026-12-01T10:00:00+00:00", latest_sha256: "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1", skipped: false, done: false, course_position: 1, version: 1}
+  pointer: null
+  # the plan is read for the chosen course; one body serves every case that does not override it
+  revision_cells: &cells
+    a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1:
+      - {cell_id: intro-a1, kind: explain, items: []}
+      - {cell_id: check-a1, kind: check, items: [{item_id: q1, type: number}, {item_id: q2, type: choice}]}
+      - {cell_id: lab-a1, kind: lab, items: []}
+    a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2:
+      - {cell_id: intro-a2, kind: explain, items: []}
+      - {cell_id: lab-a2, kind: lab, items: []}
+    b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1:
+      - {cell_id: intro-b1, kind: explain, items: []}
+
+cases:
+  - id: due-card-wins
+    note: rule 1 before rule 2; the card is plan.entry.card, whatever the routes and the pointer say
+    plan:
+      <<: *plan_resume
+      entry:
+        kind: recall
+        card: {lesson_id: a1000000-0000-4000-8000-000000000002, revision_sha256: "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2", cell_id: recall-a2, concepts: [consensus], due: "2026-12-08", last_rated_at: "2026-12-05T09:00:00+00:00", ratings: 2, lapses: 0, stability: 3.1, difficulty: 5.0}
+    routes:
+      routes:
+        - {id: "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c", action: review, concepts: [consensus], items: [{lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q2}], minutes: 1, optional: false, statement_id: "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a", offered_from: "2026-12-08"}
+    pointer: {course_id: 11111111-1111-4111-8111-111111111111, lesson_id: a1000000-0000-4000-8000-000000000002, cell_id: lab-a2}
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: recall, card_cell_id: recall-a2, lesson_id: a1000000-0000-4000-8000-000000000002}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: review-server-order
+    note: rule 2 takes the first route in the server's order, not the earliest offered_from
+    routes:
+      routes:
+        - {id: "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d", action: review, concepts: [quorum], items: [{lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q1}], minutes: 1, optional: false, statement_id: "5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b", offered_from: "2026-12-07"}
+        - {id: "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e", action: review, concepts: [consensus], items: [{lesson_id: a1000000-0000-4000-8000-000000000001, revision_sha256: "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", cell_id: check-a1, item_id: q2}], minutes: 1, optional: true, statement_id: "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c", offered_from: "2026-12-01"}
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: review, route_id: "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d"}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: resume-pointer
+    note: rule 3 with a pointer whose cell is in the lesson's current revision
+    pointer: {course_id: 11111111-1111-4111-8111-111111111111, lesson_id: a1000000-0000-4000-8000-000000000002, cell_id: lab-a2}
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: resume, source: pointer, lesson_id: a1000000-0000-4000-8000-000000000002, cell_id: lab-a2, target: lab}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: stale-pointer-skips-done-and-skipped
+    note: the pointer's cell left the revision; the fallback passes the done A1 and the skipped A2; A3 is unpublished, so the first published lesson (A1) is used
+    pointer: {course_id: 11111111-1111-4111-8111-111111111111, lesson_id: a1000000-0000-4000-8000-000000000002, cell_id: lab-gone}
+    lessons:
+      lessons:
+        - {<<: *a1, done: true}
+        - {<<: *a2, skipped: true}
+        - *a3
+        - *b1
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: resume, source: fallback, lesson_id: a1000000-0000-4000-8000-000000000001, cell_id: lab-a1, target: lab}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: first-time-lab
+    note: no pointer; the first published lesson neither done nor skipped (A1); its first lab cell
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: resume, source: fallback, lesson_id: a1000000-0000-4000-8000-000000000001, cell_id: lab-a1, target: lab}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: first-time-choice
+    note: no pointer; A1 has no lab; its first choice item is q2 of check-a1 (q1 is a number item)
+    revision_cells:
+      <<: *cells
+      a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1:
+        - {cell_id: intro-a1, kind: explain, items: []}
+        - {cell_id: check-a1, kind: check, items: [{item_id: q1, type: number}, {item_id: q2, type: choice}]}
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: resume, source: fallback, lesson_id: a1000000-0000-4000-8000-000000000001, cell_id: check-a1, item_id: q2, target: choice}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: first-time-no-cell
+    note: the lesson has neither a lab nor a choice item; the control opens the lesson at its top (outside the budget)
+    revision_cells:
+      <<: *cells
+      a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1:
+        - {cell_id: intro-a1, kind: explain, items: []}
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: resume, source: fallback, lesson_id: a1000000-0000-4000-8000-000000000001, cell_id: null, target: none}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: two-minute-version
+    note: a missed yesterday gives SRV-HABIT's two-minute plan
+    plan: {<<: *plan_resume, missed_yesterday: true, plan: two_minute, minutes: 2}
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: resume, source: fallback, lesson_id: a1000000-0000-4000-8000-000000000001, cell_id: lab-a1, target: lab}
+      minutes_line: {minutes: 2, two_minute: true}
+
+  - id: minutes-null
+    note: a course without a study plan gives null minutes and no minutes line
+    plan: {<<: *plan_resume, minutes: null}
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: resume, source: fallback, lesson_id: a1000000-0000-4000-8000-000000000001, cell_id: lab-a1, target: lab}
+      minutes_line: null
+
+  - id: pointer-course-unpublished
+    note: the pointer names course B, which has no published lesson any more; among the courses with a published lesson the lowest course_position wins (B has the lowest position but no published lesson, so A)
+    lessons:
+      lessons:
+        - {<<: *a1, course_position: 1}
+        - {<<: *a2, course_position: 1}
+        - {<<: *a3, course_position: 1}
+        - {<<: *b1, latest_sha256: null, course_position: 0}
+    pointer: {course_id: 22222222-2222-4222-8222-222222222222, lesson_id: b1000000-0000-4000-8000-000000000001, cell_id: intro-b1}
+    expect:
+      course_id: 11111111-1111-4111-8111-111111111111
+      step: {kind: resume, source: fallback, lesson_id: a1000000-0000-4000-8000-000000000001, cell_id: lab-a1, target: lab}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: course-position-order
+    note: no pointer; B has the lowest course_position and a published lesson, so B is chosen although A is listed first; B1 has neither a lab nor a choice item
+    lessons:
+      lessons:
+        - {<<: *a1, course_position: 1}
+        - {<<: *a2, course_position: 1}
+        - {<<: *a3, course_position: 1}
+        - {<<: *b1, course_position: 0}
+    expect:
+      course_id: 22222222-2222-4222-8222-222222222222
+      step: {kind: resume, source: fallback, lesson_id: b1000000-0000-4000-8000-000000000001, cell_id: null, target: none}
+      minutes_line: {minutes: 30, two_minute: false}
+
+  - id: none-learner
+    note: no course has a published lesson; a learner gets no /import link
+    lessons:
+      lessons:
+        - {<<: *a1, latest_sha256: null}
+        - {<<: *a2, latest_sha256: null}
+        - *a3
+        - {<<: *b1, latest_sha256: null}
+    expect:
+      course_id: null
+      step: {kind: none, import_link: false}
+      minutes_line: null
+
+  - id: none-owner
+    note: as none-learner, for the owner (who has a material, so WEB-UI FR-UI-13's redirect does not run)
+    me: {<<: *me_learner, role: owner}
+    lessons:
+      lessons:
+        - {<<: *a1, latest_sha256: null}
+        - {<<: *a2, latest_sha256: null}
+        - *a3
+        - {<<: *b1, latest_sha256: null}
+    expect:
+      course_id: null
+      step: {kind: none, import_link: true}
+      minutes_line: null

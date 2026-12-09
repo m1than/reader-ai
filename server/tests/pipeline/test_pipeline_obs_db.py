@@ -83,8 +83,9 @@ async def test_loop_spans_root_keys_and_assessments(pg: Pg, tmp_path: Path, monk
     run, lesson, course, spans, enqueued = await _run(pg, tmp_path, CASES["one-loop-converges"], monkeypatch)
     roots = [s for s in spans if s.name in ("job pipeline.stage", "job pipeline.verify")]
     # SRV-PIPELINE's ADR-0039 order (paired note in this spec's header): draft, rules, lab, fact_check, revise,
-    # rules, lab, fact_check, review, findings; the obs call sites fire once per check run
-    assert len(roots) == 10
+    # rules, lab, fact_check, review, then SRV-PIPELINE graded_revision's prerequisites, then findings; the obs call
+    # sites fire once per check run
+    assert len(roots) == 11
     assert [s.name for s in roots].count("job pipeline.verify") == 2
     # FR-OBS-12 (e): the queue's marker under every pipeline root, carrying the run as the session.
     markers = _children(spans, "job.session")

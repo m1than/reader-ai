@@ -1,4 +1,5 @@
-"""SRV-KB store: propose, the owner's G2 decision, versions, load and review, the migration. [db]
+"""SRV-KB store: propose, the owner's G2 decision, versions, load and review, the migration.
+[db]
 
 @trace FR-KB-5 FR-KB-6 FR-KB-7 FR-KB-8 FR-KB-9 INV-KB-2
 """
@@ -440,14 +441,19 @@ async def test_migration_constraints_and_append_only(pg: Pg) -> None:
                     await conn.execute(text(sql), {"b2": b2, "bare": bare})
         async with w.engine.connect() as conn:
             fks = (
-                await conn.execute(
-                    text(
-                        "SELECT c.conrelid::regclass::text FROM pg_constraint c"
-                        " WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND c.confdeltype = 'r'"
-                        " AND c.conrelid::regclass::text LIKE 'kb_%'"
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT c.conrelid::regclass::text FROM pg_constraint c"
+                            " WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass"
+                            " AND c.confdeltype = 'r'"
+                            " AND c.conrelid::regclass::text LIKE 'kb_%'"
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             lesson_fk = (
                 await conn.execute(
                     text(
@@ -457,5 +463,14 @@ async def test_migration_constraints_and_append_only(pg: Pg) -> None:
                     )
                 )
             ).one()
-        assert sorted(fks) == ["kb_aliases", "kb_batches", "kb_concepts", "kb_edges", "kb_registries"]
+        assert sorted(fks) == [
+            "kb_aliases",
+            "kb_batches",
+            "kb_concepts",
+            "kb_edges",
+            "kb_findings",
+            "kb_links",
+            "kb_registries",
+            "kb_sectors",
+        ]
         assert tuple(lesson_fk) == ("r", False)

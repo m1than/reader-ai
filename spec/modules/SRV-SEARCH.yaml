@@ -1320,6 +1320,11 @@ proposed_bounds:
     current_state: layers [L1], newest_as_of false until a second source exists (pack-links), rrf false.
     fact_check: layers [L1], reliability_min null until pack-links sets reliabilities, rrf false; accepted only as an
     internal caller's question_type (the pipeline). The tutor routes carry l5_boost true, inert until S6.SRV-RECALL.
+    Paired SRV-MCP / SRV-KB change (S7, 2026-12-07; reviewed with SRV-MCP and SRV-KB revision 2): the four `mcp.*`
+    routes carry layers [L1, L4], so MCP `find` returns reviewed findings through SRV-KB's Findings port (FR-KB-20);
+    on the personal-use pilot L4 is the only layer mcp can serve. FR-SEARCH-22 step 2 (find.py): after the port's
+    cards join the pool, the pool is cut again to `candidates_max` by (score desc, id), so step 7 passes over at
+    most 50 cards (FR-SEARCH-26, ADR-0039 B5); without a Findings port nothing changes.
     form, role, reliability and as_of filters stay null: the ablation dropped the form filter (net 0, 0, +1), and
     role, reliability and as_of need several sources (B10 pack-links).
 

@@ -91,6 +91,7 @@ const en = {
   'done.created': { one: 'Course created: {n} lesson.', other: 'Course created: {n} lessons.' },
   'done.compiling': 'Lesson 1 is compiling.',
   'done.list': 'Go to the lesson list',
+  'done.goal': 'Next: your goal for this course.',
 } as const;
 
 export default en;

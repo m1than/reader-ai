@@ -54,6 +54,8 @@ const en = {
   'course.describe': 'Edit description…',
   'course.dates': 'Change dates and pace…',
   'course.freshness': 'Check source freshness',
+  'course.review_sectors': 'Review sectors',
+  'course.goal': 'Goal',
   'course.archive': 'Archive',
   'course.title_label': 'Course title',
   'course.rename_hint': 'Lessons compiled before keep the old name in their text until they are compiled again.',
@@ -305,7 +307,8 @@ const en = {
   'enum.audit.settings.set': 'changed a setting',
   'enum.audit.settings.reset': 'reset a setting',
   'export.heading': 'Export',
-  'export.text': 'Download each lesson as .ipynb from its menu. A full export of your data is planned (ADR-0017).',
+  'export.text': 'Download each lesson as .ipynb from its menu. Download all your data from Account → Your data.',
+  'account.yourdata': 'Your data',
   // notes and bookmarks (FR-MANAGE-9)
   'bookmark.add': 'Bookmark this cell',
   'bookmark.remove': 'Remove bookmark',

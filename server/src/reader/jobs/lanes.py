@@ -12,10 +12,18 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
 
-from reader.jobs.model import SWEEP_TASK, JobError
+from reader.jobs.model import SWEEP_TASK, JobError, JobKind
 
 JUDGE_QUEUE: Final = "judge"
-JUDGE_KINDS: Final = frozenset({"judge.find"})  # the only kinds allowed on the judge queue
+NOTIFY_QUEUE: Final = "notify"
+# A queue claimed by a lane other than `main` admits only the kinds named here (FR-EVENTS-49 generalizes the
+# judge reservation), so no other code runs in the process that holds that lane's secrets.
+RESERVED_QUEUES: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
+    {
+        JUDGE_QUEUE: frozenset({"judge.find"}),
+        NOTIFY_QUEUE: frozenset({"notify.deliver", "notify.pump"}),
+    }
+)
 POOL_EXTRA: Final = 4  # procrastinate's own connections: listener, fetch, heartbeat, periodic deferrer
 
 
@@ -37,6 +45,8 @@ LANES: Final[Mapping[str, Lane]] = MappingProxyType(
     {
         "main": Lane("main", 1, None, True, None),
         "judge": Lane("judge", 4, (JUDGE_QUEUE,), False, ("reader.agent.lane",)),
+        # FR-EVENTS-49: the notify lane serves exactly its queue, no sweep, no start hooks.
+        "notify": Lane("notify", 1, (NOTIFY_QUEUE,), False, ()),
     }
 )
 
@@ -50,6 +60,12 @@ def lane_of(name: str, lanes: Mapping[str, Lane] = LANES) -> Lane:
 
 def claimed(lanes: Mapping[str, Lane] = LANES) -> frozenset[str]:
     return frozenset(q for lane in lanes.values() if lane.queues is not None for q in lane.queues)
+
+
+def tick_queue(kind: JobKind, lanes: Mapping[str, Lane] = LANES) -> str:
+    """Where a kind's periodic `<kind>.tick` sits: its own queue when a lane other than main claims it, so
+    that lane runs the tick whatever main is doing; else the sweep queue (FR-EVENTS-32 as amended, -49)."""
+    return kind.queue if kind.queue in claimed(lanes) else SWEEP_TASK
 
 
 def lane_queues(lane: Lane, catalog_queues: Iterable[str], lanes: Mapping[str, Lane] = LANES) -> list[str]:

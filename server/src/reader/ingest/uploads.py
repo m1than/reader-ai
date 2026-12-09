@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 import reader.ingest as ingest
+from reader.events.store import append
 from reader.ingest import params, store
 from reader.ingest.jobs import KIND, key_for
 from reader.jobs.queue import job_status_of
@@ -32,6 +33,7 @@ log = logging.getLogger("reader.ingest")
 LIVE: Final = ("claimed", "converting", "sending")
 OPEN: Final = ("queued", *LIVE, "failed")
 UNDER_AUTHORITY: Final = ("queued", *LIVE, "failed")  # `queued`: code review round 1
+UPLOAD_STATE_KIND: Final = "ingest.upload_state"  # SRV-INGEST FR-INGEST-52 (events.py)
 EMBED_KIND: Final = "search.embed"
 VIEW_KEYS: Final = (
     "id", "material_id", "filename", "size", "language", "state", "code", "pages_done", "pages_total",
@@ -158,12 +160,36 @@ async def _apply_expiry(conn: AsyncConnection, upload_id: Any, sha256: str, atte
             "UPDATE uploads SET state = 'queued', attempts = attempts + 1, claim = NULL, lease_until = NULL,"
             " pages_done = NULL, pages_total = NULL, updated_at = now()"
         )
-    await conn.execute(
+    applied = await conn.execute(
         text(sql + " WHERE id = :i AND state IN ('claimed', 'converting', 'sending')"
              " AND lease_until < now()"),
         {"i": upload_id},
     )
-    log.info("upload_expired id=%s attempts=%d", upload_id, attempts + 1)
+    if applied.rowcount == 1:  # FR-INGEST-52: a concurrent expiry that lost the race appends and logs nothing
+        await emit_state(conn, upload_id)
+        log.info("upload_expired id=%s attempts=%d", upload_id, attempts + 1)
+
+
+async def emit_state(conn: AsyncConnection, upload_id: Any) -> None:
+    """FR-INGEST-52: append `ingest.upload_state` with the row's state and page counts as this transaction
+    holds them. Called in the transaction of each write that changed one of the three values."""
+    row = (
+        await conn.execute(
+            text("SELECT id, owner_id, state, pages_done, pages_total FROM uploads WHERE id = :i"),
+            {"i": upload_id},
+        )
+    ).one()
+    await append(
+        conn,
+        UPLOAD_STATE_KIND,
+        {
+            "upload_id": str(row.id),
+            "state": row.state,
+            "pages_done": row.pages_done,
+            "pages_total": row.pages_total,
+        },
+        owner_id=row.owner_id,
+    )
 
 
 async def expire(engine: AsyncEngine) -> None:
@@ -180,13 +206,15 @@ async def expire(engine: AsyncEngine) -> None:
 
 
 async def _mark_received(conn: AsyncConnection, upload_id: Any) -> None:
-    await conn.execute(
+    marked = await conn.execute(
         text(
             "UPDATE uploads SET state = 'received', claim = NULL, lease_until = NULL, updated_at = now()"
             " WHERE id = :i AND state <> 'received'"
         ),
         {"i": upload_id},
     )
+    if marked.rowcount == 1:
+        await emit_state(conn, upload_id)
 
 
 async def _authority(conn: AsyncConnection, upload_id: Any, state: str, sha256: str) -> bool:
@@ -384,7 +412,7 @@ async def reconvert(engine: AsyncEngine, owner: uuid.UUID, upload_id: Any) -> bo
             return False
         if row.state not in ("failed", "received"):
             return False
-        await conn.execute(
+        retried = await conn.execute(
             text(
                 "UPDATE uploads SET state = 'queued', attempts = 0, code = NULL, claim = NULL,"
                 " lease_until = NULL, pages_done = NULL, pages_total = NULL, updated_at = now()"
@@ -392,6 +420,8 @@ async def reconvert(engine: AsyncEngine, owner: uuid.UUID, upload_id: Any) -> bo
             ),
             {"i": row.id, "s": row.state},
         )
+        if retried.rowcount == 1:
+            await emit_state(conn, row.id)
         await conn.execute(text(f"SELECT pg_notify('{params.NOTIFY_CHANNEL}', '')"))
         return True
 
@@ -443,7 +473,7 @@ async def claim_next(conn: AsyncConnection) -> dict[str, Any] | None:
         if not await _authority(conn, row[0], "queued", row[1]):
             break
     token = secrets.token_hex(16)
-    await conn.execute(
+    claimed = await conn.execute(
         text(
             "UPDATE uploads SET state = 'claimed', claim = :c, pages_done = NULL, pages_total = NULL,"
             " lease_until = now() + make_interval(secs => :l), updated_at = now()"
@@ -451,6 +481,8 @@ async def claim_next(conn: AsyncConnection) -> dict[str, Any] | None:
         ),
         {"c": token, "l": params.LEASE_S, "i": row[0]},
     )
+    if claimed.rowcount == 1:
+        await emit_state(conn, row[0])
     log.info("upload_claimed id=%s sha=%s size=%d", row[0], row[1][:12], row[2])
     return {"id": str(row[0]), "sha256": row[1], "size": int(row[2]), "claim": token}
 
@@ -492,6 +524,9 @@ async def progress(
         ),
         {"s": state, "d": done, "t": total, "l": params.LEASE_S, "i": row.id, "c": claim},
     )
+    # FR-INGEST-52: a lease renewal changes no value and appends nothing
+    if (state, done, total) != (row.state, row.pages_done, row.pages_total):
+        await emit_state(conn, row.id)
     await conn.execute(text("UPDATE ingest_hosts SET seen_at = now(), busy = 'claim'"))
     return True
 
@@ -507,5 +542,6 @@ async def fail(conn: AsyncConnection, upload_id: Any, claim: str, code: str) -> 
         ),
         {"k": code, "i": row.id, "c": claim},
     )
+    await emit_state(conn, row.id)
     log.info("upload_failed id=%s code=%s attempts=%d", row.id, code, row.attempts)
     return True

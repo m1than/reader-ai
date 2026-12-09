@@ -115,7 +115,7 @@ class Project:
 
 ACTIVE_PROFILES: tuple[str, ...] = ("kernels",)  # FR-CLI-5: the default profile plus these, always
 # FR-CLI-5, FR-CLI-22: chosen by `reader up`, recorded in run/profiles
-OPTIONAL_PROFILES: tuple[str, ...] = ("agents", "observability")
+OPTIONAL_PROFILES: tuple[str, ...] = ("agents", "mcp", "observability")  # mcp: always chosen (revision)
 TRACES_URL: Final = "https://localhost:8443/"  # FR-CLI-22: the dashboard, published only with `observability`
 JAEGER_URL: Final = "https://localhost:8444/"  # FR-CLI-22 (SRV-OBS FR-OBS-19): the waterfall view
 
@@ -154,9 +154,10 @@ def recorded_profiles(ctx: Ctx) -> tuple[str, ...]:
 
 
 def choose_profiles(ctx: Ctx, config: ReaderConfig) -> tuple[str, ...]:
-    """FR-CLI-5: `agents` when a provider is configured and the agent-proxy image exists; otherwise it stays
-    off with one line on stderr and `up` continues. FR-CLI-22: `observability` when the config enables it."""
-    chosen: list[str] = []
+    """FR-CLI-5: `mcp` always (mcp_profile_revision); `agents` when a provider is configured and the
+    agent-proxy image exists; otherwise it stays off with one line on stderr and `up` continues. FR-CLI-22:
+    `observability` when the config enables it."""
+    chosen: list[str] = ["mcp"]
     if any(u.providers for u in config.users):
         found = docker(ctx, "docker", "image", "inspect", AGENT_PROXY_IMAGE, timeout=30)
         if found is not None and found.code == 0:

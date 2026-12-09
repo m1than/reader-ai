@@ -55,6 +55,7 @@ SYSTEM_TABLES: Final = (
     "job_keys",  # SRV-EVENTS FR-EVENTS-11: one row per enqueued key, periodic ones included
     "obs_tracing",  # SRV-OBS FR-OBS-10: one row per worker start
     "obs_stack_status",  # SRV-OBS: the health probe's last result per member
+    "notify_telegram_state",  # SRV-NOTIFY: the Telegram getUpdates offset (a singleton, system: true)
     "ingest_hosts",  # SRV-INGEST: the host ingest watcher's heartbeat (a singleton)
     "auth_challenges",  # SRV-AUTH: anonymous WebAuthn challenges, minutes long, swept by cleanup
     "auth_failures",  # SRV-AUTH: anonymous failure counters for the rate limit, swept by cleanup

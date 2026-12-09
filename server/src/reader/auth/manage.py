@@ -24,6 +24,8 @@ from reader.api.http import Ctx, Handler, error, set_cookie
 from reader.auth.handles import WHITE_SPACE
 from reader.auth.policy import SESSION_COOKIE
 from reader.auth.store import digest
+from reader.goal.store import delete_goal_data
+from reader.goal.store import lock as goal_lock
 from reader.jobs import audit
 
 log = logging.getLogger("reader.auth")
@@ -31,7 +33,8 @@ log = logging.getLogger("reader.auth")
 HEX16: Final = re.compile(r"[0-9a-f]{16}")
 LABEL_MAX: Final = 64
 # SRV-AUTH's own tables: rows that describe the account, not data the user owns (FR-AUTH-40).
-OWN_TABLES: Final = ("sessions", "webauthn_credentials", "auth_challenges", "bootstrap_tokens")
+OWN_TABLES: Final = ("sessions", "webauthn_credentials", "auth_challenges", "bootstrap_tokens",
+                     "mcp_tokens")  # paired SRV-MCP change: a token is a credential, not data
 _REFERENCES: Final = text(
     "SELECT c.conrelid::regclass::text, a.attname FROM pg_constraint c"
     " CROSS JOIN LATERAL unnest(c.conkey, c.confkey) AS k(src, dst)"
@@ -62,9 +65,14 @@ _DELETE_ACCOUNT: Final = tuple(
         "DELETE FROM bootstrap_tokens WHERE user_id = :u",
         "DELETE FROM sessions WHERE owner_id = :u",
         "DELETE FROM webauthn_credentials WHERE owner_id = :u",
+        "DELETE FROM mcp_tokens WHERE owner_id = :u",  # paired SRV-MCP change (FR-AUTH-43)
         "DELETE FROM users WHERE id = :u",
     )
 )
+
+
+class _HasData(Exception):
+    """FR-AUTH-43: owned data found inside the savepoint; raising rolls the goal delete back."""
 
 
 class _Answer(Exception):
@@ -230,6 +238,9 @@ async def delete_person(ctx: Ctx) -> Response:
     target = _target(ctx)
     confirm = (await _body(ctx)).get("confirm")
     async with ctx.engine.begin() as conn:
+        # goal_delete_revision: SRV-GOAL's learner lock before the users row (every goal write takes that
+        # lock, then a key-share lock on the row through its foreign key).
+        await goal_lock(conn, target)
         user = (await conn.execute(_LOCK, {"u": target})).first()
         if user is None:
             return error(404, "not_found")
@@ -239,14 +250,16 @@ async def delete_person(ctx: Ctx) -> Response:
             return error(409, "not_learner")
         if not isinstance(confirm, str) or confirm != user.handle:
             return error(400, "confirm_mismatch")
-        if await owns_data(conn, target):
-            return error(409, "user_has_data")
         try:
             async with conn.begin_nested():
+                # Goal data goes first, so it never stops the deletion; a refusal raised here rolls it back.
+                await delete_goal_data(conn, target)
+                if await owns_data(conn, target):
+                    raise _HasData
                 for statement in _DELETE_ACCOUNT:
                     await conn.execute(statement, {"u": target, "h": user.handle})
-        except IntegrityError:
-            # A row written by a table owns_data read before the lock reached it: back to the savepoint.
+        except (IntegrityError, _HasData):
+            # Other owned data, or a row written by a table owns_data read before the lock reached it.
             return error(409, "user_has_data")
         await audit.record(conn, ctx.signed_in.id, "user.delete", str(target), {})
     log.info("auth user_deleted %s", target)

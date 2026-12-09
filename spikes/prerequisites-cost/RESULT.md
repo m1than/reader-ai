@@ -219,3 +219,31 @@ No re-roll applies. Each item below needs the owner's choice; any new run is a n
 ## Run log
 
 See README.md, "Run log".
+
+# Re-measure 2026-12-06 — result
+
+Pre-registration 2 (README "Re-measure 2026-12-06", deep-reviewer approve round 2): two L02 runs without A1, draft
+(and, as a measurement setting, revise) output cap 64,000, same rule (ADR-0041 formula F = measured first pass + 3 loops
+at the measured per-loop cost, else $1.66 + 1 measured prerequisites run <= $8). Raw: `results/20261206T185145Z/`,
+`results/20261206T185903Z/`, `results/verdict-remeasure-2026-12-06.json`.
+
+**Outcome: prerequisites-cost PASS.**
+
+| Run | Stop | Loops | First pass | Loop (measured) | Prerequisites | F | Notebook output max / cap | Thinking max | teaches |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20261206T185145Z | passed | 1 | $1.408764 | $1.481304 | $0.445684 | **$6.2984** | 24,709 / 64,000 | 2,944 | 10 |
+| 20261206T185903Z | passed | 0 | $1.274406 | ($1.66 floor) | $0.395720 | **$6.7001** | 20,551 / 64,000 | 2,630 | 8 |
+
+Spend $4.586662 (runs cost $2.916536 and $1.670126), inside the $12.74 left of `prereq_cost_by_agent`.
+
+**Findings.**
+1. With headroom the draft did not need it: 24,709 and 20,551 output tokens, far under 64,000 and under the old 32,000.
+   Thinking fell to at most 2,944 tokens per notebook call (run 1 of 2026-12-05: 12,935 of 32,000, truncated). One
+   truncated run against two clean ones does not show the cause; the 64,000 cap removes the failure mode either way.
+2. A measured loop cost $1.481304 (revise $0.896 + fact_check $0.166 + review $0.419), under the $1.66 floor, so F with
+   three loops stays under $8 on the run that looped.
+3. principle-pair-cost was not measured (A1 off, per the owner's choice); A1 stays off until its own spike.
+
+**Next.** SRV-PIPELINE amendment: draft cap 64,000 in `stages.yaml` (and the revise cap — 64,000 or patch-based — is
+the owner's call per the pre-registration), the prerequisites stage and keyed items (ADR-0041 Rework row 4), with
+deep-reviewer; the reserve-versus-task-budget number checked there.

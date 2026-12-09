@@ -19,7 +19,7 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { label: 'Lessons', to: '/', owner_only: false },
+  { label: 'Lessons', to: '/lessons', owner_only: false },
   { label: 'Import', to: '/import', owner_only: true },
   // FR-UI-14: WEB-ACCOUNTS's screen with the pending count.
   { label: 'Sign-ups', to: '/signups', owner_only: true, useBadge: useSignupsBadge },
@@ -27,8 +27,9 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Observability', to: '/observability', owner_only: true },
   // FR-UI-34: WEB-KB's G2 concept review.
   { label: 'Concepts', to: '/concepts', owner_only: true },
+  // WEB-UI FR-UI-37: WEB-KB's knowledge pages, for every signed-in role.
+  { label: 'Knowledge', to: '/knowledge', owner_only: false },
 ];
 
-/** The item a path belongs to: "/" also for lesson pages. */
-export const isCurrent = (item: NavItem, path: string): boolean =>
-  item.to === '/' ? path === '/' || path.startsWith('/lessons/') : path === item.to || path.startsWith(`${item.to}/`);
+/** The item a path belongs to ("/lessons" also for the lesson pages under it). The home "/" is no nav item (the brand). */
+export const isCurrent = (item: NavItem, path: string): boolean => path === item.to || path.startsWith(`${item.to}/`);

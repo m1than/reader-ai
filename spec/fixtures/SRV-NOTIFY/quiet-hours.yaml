@@ -1,0 +1,17 @@
+# VEC-NOTIFY-1 — release_at(now, start, end, zone) (SRV-NOTIFY FR-NOTIFY-9). Hand-derived from the IANA rules:
+# Europe/Moscow is UTC+3 all year; Europe/Berlin is UTC+1 (CET) / UTC+2 (CEST), spring forward 2026-03-29 at 01:00 UTC
+# (local 02:00 → 03:00), fall back 2026-10-25 at 01:00 UTC (local 03:00 → 02:00). Times are UTC; `release: null` means
+# "not quiet now". A release that is not later than `now` also reads as null (the fall-back case below).
+cases:
+  - { name: wrapping inside, now: "2026-12-07T20:30:00Z", start: "22:00", end: "07:00", zone: Europe/Moscow, release: "2026-12-08T04:00:00Z" }
+  - { name: wrapping just before end, now: "2026-12-07T03:59:00Z", start: "22:00", end: "07:00", zone: Europe/Moscow, release: "2026-12-07T04:00:00Z" }
+  - { name: end is exclusive, now: "2026-12-07T04:00:00Z", start: "22:00", end: "07:00", zone: Europe/Moscow, release: null }
+  - { name: start is inclusive, now: "2026-12-07T19:00:00Z", start: "22:00", end: "07:00", zone: Europe/Moscow, release: "2026-12-08T04:00:00Z" }
+  - { name: wrapping outside, now: "2026-12-07T12:00:00Z", start: "22:00", end: "07:00", zone: Europe/Moscow, release: null }
+  - { name: plain inside, now: "2026-12-07T13:30:00Z", start: "13:00", end: "14:00", zone: UTC, release: "2026-12-07T14:00:00Z" }
+  - { name: plain at end, now: "2026-12-07T14:00:00Z", start: "13:00", end: "14:00", zone: UTC, release: null }
+  - { name: plain before start, now: "2026-12-07T12:59:00Z", start: "13:00", end: "14:00", zone: UTC, release: null }
+  - { name: end does not exist (spring forward), now: "2026-03-29T00:30:00Z", start: "01:00", end: "02:30", zone: Europe/Berlin, release: "2026-03-29T01:30:00Z" }
+  - { name: end occurs twice (fall back), first one, now: "2026-10-24T22:30:00Z", start: "00:00", end: "02:30", zone: Europe/Berlin, release: "2026-10-25T00:30:00Z" }
+  - { name: after the first end, CEST, now: "2026-10-25T00:45:00Z", start: "00:00", end: "02:30", zone: Europe/Berlin, release: null }
+  - { name: repeated hour inside again, release already past, now: "2026-10-25T01:15:00Z", start: "00:00", end: "02:30", zone: Europe/Berlin, release: null }

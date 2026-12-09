@@ -94,10 +94,10 @@ title: Compile pipeline — stages as data, checks cheapest first with up to 3 l
 status: approved
 approved_by: owner          # ADR-0039 revision: owner-approved, conditional on the round-5 fix (relayed by the coordinator, 2026-11-26); first approval 2026-11-22 by agent; FR-PIPELINE-28, -29 and INV-PIPELINE-6 agent-approved 2026-12-06 (V.DOD-gaps)
 approved_at: 2026-11-22
-review: "ADR-0039 revision (V.kl-pipeline-checks): deep-reviewer (Fable) rounds 1–5 changes; owner-approved with the round-5 fix (2026-11-26), no further round. V.DOD-gaps (2026-12-06, P8/P9/P11): FR-PIPELINE-28 (import and status log lines), FR-PIPELINE-29 (status routes while the G2 report is absent) and INV-PIPELINE-6 (no course text in logs or spans), with one [db] test file; the owner's approval above covers the ADR-0039 revision, not these additions, which are agent-approved. Reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer: round 1 (fe629520) changes, blocking here: FR-PIPELINE-29 said never a 404 (a deleted lesson's runs answer 404, INV-LESSON-22) and never a 5xx; now scoped to the owner and a live lesson, with when a stalled run reads `stalled` stated, and the stage_failed `error` value asserted. Round 2 on 9aaf69a8: VERDICT approve; agent-approved."
+review: "ADR-0039 revision (V.kl-pipeline-checks): deep-reviewer (Fable) rounds 1–5 changes; owner-approved with the round-5 fix (2026-11-26), no further round. V.DOD-gaps (2026-12-06, P8/P9/P11): FR-PIPELINE-28 (import and status log lines), FR-PIPELINE-29 (status routes while the G2 report is absent) and INV-PIPELINE-6 (no course text in logs or spans), with one [db] test file; the owner's approval above covers the ADR-0039 revision, not these additions, which are agent-approved. Reviewed with the V.DOD-gaps P8/P9/P11 batch by deep-reviewer: round 1 (fe629520) changes, blocking here: FR-PIPELINE-29 said never a 404 (a deleted lesson's runs answer 404, INV-LESSON-22) and never a 5xx; now scoped to the owner and a live lesson, with when a stalled run reads `stalled` stated, and the stage_failed `error` value asserted. Round 2 on 9aaf69a8: VERDICT approve; agent-approved. V.pipeline-gates (2026-12-08): the gates revision (FR-PIPELINE-34..42, VEC-PIPELINE-9 and its subkeys) is promoted here; reviewed by GPT-6.2 Astra, 7 rounds, VERDICT approve at eef24747 (relayed by the coordinator); agent-approved. The top-level approved_by stays owner (the ADR-0039 approval)."
 layer: server
 track: ai
-adr: [ADR-0009, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0022, ADR-0025, ADR-0017, ADR-0039]
+adr: [ADR-0009, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0015, ADR-0022, ADR-0025, ADR-0017, ADR-0039, ADR-0041]
 slice: V.COMPILE-min
 
 paths:
@@ -131,24 +131,40 @@ bounds:
   items_max_per_report: 400  # structural: L02 drafts had 59–94 claims; 400 bounds a 39-page chapter at 4× L02's density
   source_max_chars: 300000   # 2.2× the largest pilot chapter (135,935 characters, ADR-0005); at the 2.0 chars/token
                              # floor ≤ 150k tokens; with a 32k-token notebook, reports and 32k output it stays under
-                             # 25 % of the 1M-token context (REF-PIPELINE-5); applied to L02 until a chapter of
-                             # this size is measured (defers)
+                             # 25 % of the 1M-token context (REF-PIPELINE-5); graded_revision: with 64k output
+                             # (draft, revise) about 150k + 26k + 64k = 240k tokens, 24 %, at that edge; applied
+                             # to L02 until a chapter of this size is measured (defers)
   lab_runs: 2                # ADR-0009 stage 5: each lab list runs twice
   lab_exec_timeout_s: 60     # SRV-KERNEL FR-KERNEL-10's execution timeout, per cell and per assert
   verify_job_timeout_s: 3600 # structural: a notebook whose labs need more (FR-PIPELINE-9) is not verified
   stage_job_timeout_s: 1200  # proxy_upstream_timeout_s (900 s, SRV-AGENT) + 300 s for parsing and the revision write;
                              # covers the CLI's own ~3-minute retry sequence (SRV-AGENT FR-AGENT-6)
   stage_max_attempts: 3      # SRV-EVENTS default; each attempt reserves and settles its own spend
+  # V.pipeline-gates (G1, G2 costs)
+  sectors_cap_usd: 1.00        # admission-reserve limit; exact reserve per FR-AGENT-9; final settled cost may exceed
+  sectors_max: 12              # chosen: ADR-0015's "top levels" of a domain taxonomy; enough for a book
+  sector_title_chars: 200      # as SRV-KB's label bound
+  outline_max_chars: 60000     # structural: the pilot's 23-chapter outline renders well under it; a longer
+                               # outline is cut at whole entries and the cut is recorded on the proposal
+  sectors_lesson_list_max_chars: 20000  # structural bound on len(user) for compact JSON with ensure_ascii=False;
+                                        # above it the proposal is refused before a provider call (FR-PIPELINE-34)
+  sectors_max_output_tokens: 4000  # chosen: 12 sectors × (title + up to 23 lesson ids) ≈ 1,500 tokens, 2.7×
+  proposals_listed: 20         # structural, as FR-PIPELINE-21's history
 
 tables:
   course_plans: { owner_id: true, columns: "owner_id, plan_course_id text, plan_lesson_id text, lesson_id uuid → lessons, material_sha256, pdf_first int, pdf_last int, g1_at timestamptz; unique (owner_id, plan_course_id, plan_lesson_id); unique (lesson_id)" }
   compile_runs: { owner_id: true, columns: "id uuid pk, owner_id → users.id, lesson_id uuid, cap_usd numeric(8,2), task_budgets jsonb (snapshot of the tasks' budget_usd_per_lesson at start), budget_refused text null (the first refusal code), stage_error jsonb null ({step, code}, FR-PIPELINE-16; migration pipeline_0003), loops int, base_sha256 text null, last_model_sha256 text null, final_sha256 text null, g2 jsonb null, created_at, finished_at null, cancelled_at timestamptz null (FR-PIPELINE-20; migration pipeline_0004), ends int (FR-PIPELINE-18), order_version int NOT NULL (1 = the approved order, 2 = this revision's; migration pipeline_0006 adds it with DEFAULT 1, then sets DEFAULT 2); FK (lesson_id, owner_id) → lessons (id, owner_id)" }
   compile_steps: { owner_id: true, columns: "id bigint identity pk, owner_id, run_id → compile_runs, step int, stage text, input_sha256 text, output_sha256 text null, report jsonb null, reused_from bigint null → compile_steps, model text null, cost_usd numeric(12,6), duration_s numeric, created_at; unique (run_id, step); index (owner_id, stage, input_sha256)" }
+  sector_proposals: { owner_id: true, columns: "id uuid pk, owner_id → users.id, course_id uuid → courses (id) ON DELETE RESTRICT, status text CHECK (drafting|proposed|approved|rejected|withdrawn|refused), sectors jsonb null, model text null, cost_usd numeric(12,6) null, refused text null, outline_cut int NOT NULL DEFAULT 0, created_at, decided_at null; at most one row per course in drafting|proposed (unique partial index); migration pipeline_0007" }
+  course_sectors: { owner_id: true, columns: "owner_id → users.id, course_id → courses (id) ON DELETE RESTRICT, version int ≥ 1, sectors jsonb, proposal_id → sector_proposals, approved_at; pk (course_id, version); append-only (no UPDATE or DELETE, trigger); migration pipeline_0007" }
 
 errors: [no_material, no_source_spans, source_too_large, lesson_unknown, compile_running, output_invalid,
   input_not_ready, citation_unknown_span, cap_invalid, labs_unverifiable, verify_unavailable, not_owner,
   origin_conflict, started_lesson_dropped, already_started, not_running, lesson_inactive, course_deleted,
-  loop_cap_run, loop_cap_task, loop_cap_month]
+  loop_cap_run, loop_cap_task, loop_cap_month,
+  # V.pipeline-gates (FR-PIPELINE-34..36):
+  no_plan, proposal_input_too_large, proposal_not_ready, proposal_decided, proposal_stale, not_publishable, stale,
+  not_finished]
 
 requirements:
   - id: FR-PIPELINE-1
@@ -198,6 +214,7 @@ requirements:
       `metadata.reader` with `lesson_format` 1 and the lesson title) and stamps each cell's provenance `{stage,
       prompt_version, model}`; a `provenance` or `verified` the model writes is dropped (code review S3: only code
       writes them). **Revised by ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-3 wins where they differ.**
+      **Revised by graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-3.**
   - id: FR-PIPELINE-4
     text: >-
       Report schemas (VEC-PIPELINE-4). Fact report: exactly one verdict per claim of the notebook, keyed by (cell id,
@@ -232,6 +249,8 @@ requirements:
       `verify.lab_passed` ({cells, cells_ok}) and `verify.passed` (no problem in the lab report). None of these can
       raise. The session marker comes from SRV-EVENTS' wrapper. **Replaced by ADR-0039 (in force 2026-11-26):
       `revisions` → FR-PIPELINE-5 (the check order, loops and steps); the SRV-OBS tracing above stays, per check run.**
+      **Revised by graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-5 (`prerequisites` after
+      a passed stop).**
   - id: FR-PIPELINE-6
     text: >-
       Run state, derived from the run's job keys (SRV-EVENTS `job_status`) and steps, never stored: `running` while any key
@@ -270,7 +289,8 @@ requirements:
       appended cell's `source` as a list of lines; an in-memory string must not count as a delta). A notebook that
       cannot be put in canonical form (a LessonWriteError or UnicodeEncodeError from the validator) counts as a delta:
       `deltas.mismatch`, never a failed step. `publishable` is true only when (a)–(d) are all clean. **Revised by
-      ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-8 wins where they differ.**
+      ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-8 wins where they differ.** **Revised by
+      graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-8.**
   - id: FR-PIPELINE-9
     text: >-
       Lab verification (`reader.pipeline.verify`). The worker-side client talks to `kernel-verify` through the SRV-KERNEL
@@ -313,6 +333,8 @@ requirements:
     text: >-
       Provenance. Every step writes through SRV-LESSON `write_revision` with provenance `{input_sha256, prompt_version,
       model, cost_usd, duration_s}` (the keys SRV-LESSON allows), also when the notebook is unchanged or reused.
+      **Revised by graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-12 (`prerequisites`
+      writes no revision).**
   - id: FR-PIPELINE-13
     text: >-
       Live compile of L02 on the Bashir pilot: one run ends in `converged`, `open_findings` or `budget_exhausted` within
@@ -320,6 +342,8 @@ requirements:
       the sizing is wrong); its settled ledger sum equals the SDK-reported total; the owner opens the revision in the browser. Spends
       credit within the owner's test budget; the spike's $2.4–3.0 for one loop is a lower guide, not a bound. [live]
       **Revised by ADR-0039 (in force 2026-11-26): `revisions` → FR-PIPELINE-13 wins where they differ.**
+      **Revised by graded_revision (2026-12-06): `graded_revision.revisions` → FR-PIPELINE-13 (the 64,000-token draft
+      checked against the task budgets and the run cap).**
   # Amendment for SRV-PLAN (2026-11-23, V/plan; reviewed with SRV-PLAN, deep-reviewer round 4 approve on d9f655a):
   # promoted with its Red tests. FR-PIPELINE-1..13 are unchanged in behaviour; the pilot's `POST /api/pipeline/courses`
   # keeps importing pilot/bashir/course.yaml.
@@ -531,7 +555,8 @@ requirements:
       commits with the check's step row (FR-PIPELINE-5), whose report also records `planned_usd` (the sum of the
       planned reserves) and `planned_judge_usd` (its `judge.find` part). The plan is an admission estimate: every
       call still reserves under FR-AGENT-9, so no cap can be crossed when the revised notebook is larger than
-      planned. The first pass is not a loop and is not planned.
+      planned. The first pass is not a loop and is not planned. **Revised by graded_revision (2026-12-06):
+      `graded_revision.revisions` → FR-PIPELINE-23 (the plan holds one `prerequisites` call after the review).**
     tests_planned:
       - "add server/tests/pipeline/test_loop_rule_db.py [db]: a loop whose summed reserve would cross the run cap does not start (no revise step, no new reserve row, budget_refused loop_cap_run, state budget_exhausted, findings ran); a task-budget crossing records loop_cap_task; a sum that fits exactly starts the loop; the planned calls recorded by a fake loop_fits_limit: section mode → revise (task draft), fact_check, review; route mode → plus one judge.find per claim, changed and erratum cell, fact_check planned at source_max_chars; a loop whose revise and checks are all reusable starts with loop_fits_limit not called, even with the month spent to the cap; the first pass never calls it"
   - id: FR-PIPELINE-24
@@ -546,7 +571,8 @@ requirements:
       `labs_unverifiable` (FR-PIPELINE-9's time bound exceeded). Report per FR-PIPELINE-4, items in cell order then
       rule order. `input_sha256` = sha256 of the canonical JSON of (stage, notebook sha256, source sha256, strip
       list sha256, sha256 of stages.yaml's `rules` and `reference_libraries`, the lab bounds `lab_runs`,
-      `lab_exec_timeout_s` and `verify_job_timeout_s`, `RULES_VERSION`).
+      `lab_exec_timeout_s` and `verify_job_timeout_s`, `RULES_VERSION`). **Revised by graded_revision (2026-12-06):
+      `graded_revision.revisions` → FR-PIPELINE-24 (FR-PIPELINE-31's seven graded rules follow).**
     tests_planned:
       - "add server/tests/pipeline/test_rules.py [unit] over VEC-PIPELINE-7: each rule fires on its case and on no other; a clean notebook passes; the provider object is never touched (a fake that raises)"
       - "add to test_pipeline_db.py [db]: a rules step writes no agent_spend row and is reused by input_sha256; a changed source or lab bound gives a new input_sha256"
@@ -688,6 +714,252 @@ requirements:
       client shows the lesson as not published yet (WEB-NOTEBOOK FR-NOTEBOOK-1). [db] test_pipeline_logs_db.py: a
       running run, a stalled run whose next step cannot be prepared and a stage_failed run with its exact `error`,
       each through both routes, then the converged run's g2 present.
+  # graded_revision (V.pipeline-graded, 2026-12-06, approved by agent after deep-reviewer round 2): ADR-0041 Rework
+  # row 4. The text of each id below is its entry in `graded_revision.requirements` (end of file), with its
+  # tests_planned; promoted here with the Red tests.
+  - id: FR-PIPELINE-30
+    text: >-
+      **Graded drafting** (ADR-0041 Decision 1): the drafter and reviser ask for `teaches`, keyed pretest and check
+      items and recall concepts; `teaches` is built into `metadata.reader.teaches` and given back by `to_compact`.
+      The text is `graded_revision.requirements` → FR-PIPELINE-30. test_graded_build.py.
+  - id: FR-PIPELINE-31
+    text: >-
+      **Graded rules** (ADR-0041 Decision 1 and Consequences): seven rules after FR-PIPELINE-24's seven
+      (`teaches_missing`, `pretest_missing`, `pretest_ungraded`, `pretest_concept_untaught`, `check_cell_count`,
+      `check_concept_untaught`, `concept_items_missing`); `RULES_VERSION` "2". The text is
+      `graded_revision.requirements` → FR-PIPELINE-31. test_rules.py over VEC-PIPELINE-7.
+  - id: FR-PIPELINE-32
+    text: >-
+      **The `prerequisites` stage** (ADR-0041 Decision 4): once, after a `passed` stop and before `findings`; the
+      model lists edges from `teaches`; code validates them, resolves them through SRV-KB's registry, drops self,
+      duplicate, over-cap and cycle-closing edges and reports G1-order conflicts; no lesson revision. The text is
+      `graded_revision.requirements` → FR-PIPELINE-32. test_prerequisites.py, test_prerequisites_db.py.
+  - id: FR-PIPELINE-33
+    text: >-
+      **The lesson's concept batch and the G2 record**: the new concepts and edges proposed to SRV-KB as one batch;
+      the run's G2 report gains `prerequisites` and `withdrawn`; the lock order inside both steps. The text is
+      `graded_revision.requirements` → FR-PIPELINE-33. test_prerequisites.py, test_prerequisites_db.py.
+  # ---- V.pipeline-gates (promoted from gates_revision; Astra round 7 approve, eef24747): G1, G2, costs ----
+  - id: FR-PIPELINE-34
+    text: >-
+      **G1 sector proposal** (ADR-0015, ADR-0009 stage 2). `POST /api/courses/{course_id}/sectors/proposals`
+      (owner only, others 404; body ignored) for a course of the owner that has `course_plans` rows, is not
+      deleted or archived (404 / 409 `lesson_inactive` as FR-PIPELINE-22), takes the course lock (FR-PIPELINE-14).
+      Under that lock, a POST first looks for a `drafting` proposal whose job key is absent (FR-PIPELINE-38); if one
+      exists, it re-enqueues that same proposal id and returns it without withdrawing or inserting. Otherwise it
+      withdraws the course's open proposal (`drafting` or `proposed` → `withdrawn`), inserts a `sector_proposals` row
+      (`drafting`) and commits that transaction before enqueueing job kind `pipeline.sectors` {proposal_id}
+      (SRV-EVENTS `enqueue`, idempotency key proposal_id; max_attempts 3; timeout `stage_job_timeout_s`; transient
+      set as `pipeline.stage`); 202 with the proposal body, also when the enqueue call raises (the committed row is
+      recovered by FR-PIPELINE-38). A course without plan rows is 409 `no_plan`.
+      **The job** reads the proposal (absent or not `drafting` → returns without effect), the course's lessons in
+      plan order (`course_plans` joined to `lessons`, not deleted: plan lesson id, title, pages) and the material's
+      outline through SRV-INGEST's view (`views.active_pack`, `views.pack_outline`: level, title, page), rendered one
+      entry per line `⟦outline⟧ <level> p.<page> ⟦/outline⟧ <title>` with `⟦`/`⟧` replaced as FR-PIPELINE-2, cut at
+      whole entries at `bounds.outline_max_chars` (the cut count recorded). The call: system = the rendered outline +
+      the FR-PIPELINE-3 preamble + `prompts/sectors.v1.md`; user = the exact compact JSON (`separators=(',', ':')`,
+      `ensure_ascii=False`) of `{"lessons": [{"id", "title", "pages"}]}`; task `draft`, `max_output_tokens`
+      `bounds.sectors_max_output_tokens`, floor 0, `run_cap_usd` `bounds.sectors_cap_usd`, run_id = the proposal id,
+      lesson null, stage `sectors`. Its exact `prompt_chars` is `len(system) + len(user)` and is passed to SRV-AGENT's
+      FR-AGENT-9 reserve formula; a serialized lesson list whose Python `len(user)` in Unicode code points exceeds
+      `bounds.sectors_lesson_list_max_chars` is persisted as status `refused` with refusal code
+      `proposal_input_too_large` before any provider call. **Output** `{"sectors": [{"id", "title", "lessons": [plan
+      lesson ids]}]}`: 1–`bounds.sectors_max` sectors; ids matching `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 64 characters,
+      distinct; titles 1–200 characters and containing none of LF, CR, VT, FF, FS, GS, RS, NEL (U+0085), LINE SEPARATOR
+      (U+2028), or PARAGRAPH SEPARATOR (U+2029); no U+0000 or lone UTF-16 surrogate code point (reject before JSONB
+      persistence); every lesson id a lesson of the course; every lesson of the course in at least one sector; anything
+      else `output_invalid` (transient, a retry), consistent with SRV-KB's rejection of U+0000 and non-UTF-8-encodable
+      strings. Before provider invocation and after each call/settlement, reconcile `cost_usd` from
+      `ledger.spent(run_id=proposal_id)` for every proposal state, including `refused` and `withdrawn`; the ledger is
+      the source of truth if a crash precedes the row update. Every worker transition (`refused` for input-size or
+      budget refusal, and `proposed` after success) is conditional on the proposal still being `drafting` under its
+      row lock (FR-PIPELINE-39); a withdrawn/replaced row keeps its state while cost is reconciled. After a provider
+      call, lock and recheck the proposal: only if it remains `drafting` may the worker store output and transition it
+      to `proposed`; if replaced/withdrawn while the call ran, it stores no output/state transition and emits no
+      signal, but still reconciles cost. On success, in one transaction: the row becomes `proposed` with `sectors`,
+      `model`, `cost_usd`, `outline_cut`, and `signals.gate_waiting(conn, owner, "g1", proposal_id)` awaited (the seam is a coroutine, FR-PIPELINE-44; Q5). An FR-AGENT-9
+      budget refusal is persisted as status `refused` and its exact refusal code in `refused`; it makes no provider
+      call and is not retried. A job that dies after its configured attempts leaves status `drafting`; the read derives
+      `failed` from the dead key (SRV-EVENTS `job_status`). Nothing is written to `course_plans`, SRV-PLAN's tables or
+      any lesson.
+    tests_planned:
+      - "add server/tests/pipeline/test_sectors.py [unit]: output validation over VEC-PIPELINE-9 (including separators, NUL and lone surrogates as invalid); a valid title is preserved; outline rendering escapes delimiters and cuts at whole entries with the count; serialize a 23-lesson list; compute the FR-AGENT-9 reserve from exact combined system+user prompt at outline and lesson-list bounds and assert reserve ≤ sectors_cap_usd; a list at the character bound is accepted and one character over is refused before a provider call"
+      - "add server/tests/pipeline/test_gates_db.py [db] with the fake CLI: learner 404; no plan 409; commit drafting then enqueue; simulate enqueue failure and GET/POST recovery with the same key; verify proposal→proposed and prompt ordering; replacement during provider call leaves old row withdrawn with no output/signal but retains ledger spend; invalid outputs leave drafting and dead job derives failed; paid invalid JSON then budget refusal retains ledger spend and stored code; signal runs once in successful transition transaction"
+  - id: FR-PIPELINE-35
+    text: >-
+      **G1 decision and reads.** `POST /api/sectors/proposals/{proposal_id}/approve` and `/reject` (owner only, 404 for
+      another owner's or a malformed id): take FR-PIPELINE-14's course advisory lock, then lock the owning course row
+      with `SELECT … FOR UPDATE`, then lock the proposal row with `SELECT … FOR UPDATE` (same lock order as
+      proposal/replacement). Only a `proposed` row is decided (`drafting` → 409 `proposal_not_ready`; decided or
+      withdrawn → 409 `proposal_decided`). Under these locks validate the course still belongs to this owner and is not
+      deleted (a missing, foreign or deleted course is 404; an archived course is 409 `lesson_inactive`); recheck that
+      the proposal remains `proposed`; and compare its lesson-id union with current membership (FR-PIPELINE-40:
+      `course_plans` joined to non-deleted lessons). A changed membership is 409 `proposal_stale` (no decision, version
+      or audit write). Approval sets `approved`, `decided_at` and inserts `course_sectors` (owner_id, course_id, version,
+      sectors jsonb as proposed, proposal_id, approved_at) in one transaction, under the course row lock; the version is
+      the next one under FR-PIPELINE-41. Rejection sets `rejected`, `decided_at` and allocates no version
+      (FR-PIPELINE-41). Both write one audit row (`sectors.approve` / `sectors.reject`, detail `{course_id}`) and answer
+      200 with the proposal body. `GET /api/courses/{course_id}/sectors` (foreign/deleted course → 404, archived → 409
+      `lesson_inactive`) → `{approved: {version, sectors, approved_at} | null, proposals: [the newest
+      bounds.proposals_listed, newest first: {id, state, sectors, cost_usd, outline_cut, created_at, decided_at,
+      refused}]}`, where `state` is the stored status, or `failed` for a `drafting` row whose job is dead as
+      FR-PIPELINE-34 derives; `cost_usd` is read from `ledger.spent(run_id=id)` for every state and the stored refusal
+      code is returned in `refused`. The GET also returns `lessons: [{plan_lesson_id, lesson_id, title}]`, the course's
+      current membership (`course_plans` joined to non-deleted lessons, FR-PIPELINE-40) in `lessons.ordinal` order
+      (`ORDER BY l.ordinal`, reader/pipeline/sectors.py:144); its `approved` and `proposals` keys are unchanged, and the
+      server compares no proposal with the membership on this read (WEB-AUTHORING FR-AUTHORING-2 does, with the set
+      comparison that approve makes, gates.py:268-269). Log lines carry ids and counts only (INV-PIPELINE-4): `sectors_proposed
+      proposal=<id> sectors=<n>`, `sectors_decided proposal=<id> approve=<bool> version=<n>`; no title.
+    tests_planned:
+      - "test_gates_db.py: concurrent approve requests for the same proposal yield 200/409 proposal_decided, one version and one audit; race approve versus replacement in controlled lock interleavings (replacement wins → old proposal gets 409 proposal_decided; approval wins → replacement creates next proposal), approve successive proposals for versions 1 and 2; changed membership → 409 proposal_stale with no writes; foreign/deleted course approval and GET → 404; archived course approval/GET → 409 lesson_inactive; reject keeps version; drafting → 409 proposal_not_ready; malformed/foreign proposal → 404; audit rows; GET body/order and stored refusal code; failed remains derived; no title in logs"
+      - "test_gates_db.py [db] (WEB-AUTHORING revision, FR-PIPELINE-35): test_sectors_read_lists_the_membership_in_ordinal_order: GET sectors lists the course's membership ordered by lessons.ordinal without a deleted lesson, with each lesson's title; the approved and proposals keys are unchanged; a foreign course answers 404; an archived course answers 409 lesson_inactive, unchanged"
+  - id: FR-PIPELINE-36
+    text: >-
+      **G2: the wait and the publish route** (ADR-0009 stage 7, no override). The run status (FR-PIPELINE-11, -17, -21)
+      gains `g2_state`: null while the run is not finished or is cancelled; `not_publishable` when its G2 report's
+      `publishable` is false (or it has none); `published` when the lesson's `published_sha256` equals the run's
+      `final_sha256`; `stale` when the lesson's current revision (FR-LESSON-4) is no longer the run's `final_sha256`;
+      otherwise `waiting`. The findings step that writes a publishable G2 report awaits
+      `signals.gate_waiting(conn, owner, "g2", run_id)` in its transaction only when its guarded UPDATE
+      (`… AND cancelled_at IS NULL RETURNING id`) matched the run's row (FR-PIPELINE-45; Q5); a cancelled run's
+      findings step neither writes the report nor signals. `POST /api/compiles/{run_id}/publish`
+      (owner only, 404 otherwise; body ignored), on the run's lesson row FOR UPDATE and the lesson gate of FR-PIPELINE-22
+      (404 for a deleted lesson, 409 `lesson_inactive` for a skipped lesson or an archived course; FR-PIPELINE-40): a run
+      that is not `waiting` answers 409 with its `g2_state` as the error (`not_publishable`, `stale`; `not_finished` for
+      null), except `published`, which answers 200 again (idempotent); `waiting` sets `lessons.published_sha256` to the
+      run's `final_sha256`, writes one audit row `lesson.publish` (detail `{lesson_id}`), calls
+      `signals.published(conn, owner, lesson_id, sha256)`, and answers 200 `{lesson_id, run_id, published_sha256}`. A later
+      compile never touches `published_sha256`; publishing its own final revision replaces it (the revisions themselves
+      are immutable, FR-LESSON-2). Log line `compile_publish run=<id> lesson=<id>`.
+    tests_planned:
+      - "test_gates_db.py: a converged publishable run is waiting, publish → 200 and lessons.published_sha256 = final_sha256, g2_state published, a second publish 200 with no second audit row; an open_findings run (publishable false) → 409 not_publishable and nothing written; a run whose lesson got a newer revision (an owner edit through write_revision) → stale, 409 stale; an unfinished run → 409 not_finished; a skipped lesson → 409 lesson_inactive; a learner and another owner → 404; a recompile leaves the published sha in place until its own publish; gate_waiting called once for the publishable run and not for an open_findings run"
+  - id: FR-PIPELINE-37
+    text: >-
+      **Per-lesson cost.** `GET /api/costs?lesson=<lesson_id>` (owner only; a learner, a malformed or foreign id, a
+      deleted lesson → 404) → `{lesson_id, spent_usd, by_task: {task: usd}, runs: [{run_id, created_at, spent_usd,
+      by_task}]}` over every compile run of the lesson, newest first, each run's figures from SRV-AGENT's ledger rows,
+      read in one snapshot (FR-PIPELINE-42) that covers all returned run ids, settled rows and open reserves per
+      FR-AGENT-9; derive each run total from its task amounts and the lesson total from those same amounts; decimal
+      strings with 6 places using `ROUND_HALF_UP` like SRV-AGENT's `pricing.micro`; tasks are those with a non-zero
+      figure. It also returns `sector_proposals: [{proposal_id, state, created_at, spent_usd}]` for proposals of the
+      lesson's course, with each `spent_usd` taken directly from `ledger.spent(run_id=proposal_id)` for every state.
+      These are related course-level costs and are not added to per-lesson `spent_usd` or `by_task` totals.
+    tests_planned:
+      - "test_gates_db.py: two runs of one lesson give ledger per-run sums, total and task split; a reserve without settle counts at reserve; proposals appear in sector_proposals for approved/refused/withdrawn states and match ledger cost, including paid invalid JSON then refusal; another owner's lesson and learner → 404; body holds no title"
+  - id: FR-PIPELINE-38
+    text: >-
+      **Enqueue recovery** (blocker 1). A `drafting` row is committed before its job is enqueued (FR-PIPELINE-34), so a
+      process death, or an enqueue call that raises, after that commit leaves a `drafting` row with no job record for
+      its key (the proposal id). Only these outcomes exist: (a) a POST (FR-PIPELINE-34) or GET (FR-PIPELINE-35) that
+      observes a `drafting` row with no job record for its key enqueues that same key once, with the same idempotency
+      key and the same `max_attempts` and timeout, and creates no proposal; (b) a key with a job in any state (queued,
+      running, succeeded, failed or dead) is never re-enqueued by these routes; a POST then withdraws the row as
+      FR-PIPELINE-34 says; (c) an enqueue that raises after the commit does not undo the row, and the POST still answers
+      202 with the drafting body; (d) a death before the proposal commit leaves no row, and the client retries the POST.
+      A job that exhausts `max_attempts` leaves `drafting`, which the read shows as `failed`.
+    tests_planned:
+      - "test_gates_db.py [db]: a committed drafting row with no job, read by GET, enqueues exactly one job under the proposal id key and stays drafting; a second GET adds no job; a fake enqueue that raises makes the POST answer 202 with the drafting body, then the next POST enqueues the same key and returns the same proposal id; a drafting row whose job is dead is withdrawn by a POST and not re-enqueued"
+  - id: FR-PIPELINE-39
+    text: >-
+      **Terminal proposal states** (blocker 2). `sector_proposals.status` values `approved`, `rejected`, `withdrawn` and
+      `refused` are terminal; `drafting` and `proposed` are not. `failed` is a derived read (FR-PIPELINE-35), not a stored
+      state, and is not terminal: a failed `drafting` row leaves only by withdrawal (FR-PIPELINE-34). The only stored
+      transitions are `drafting` → `proposed` (worker success), `drafting` → `refused` (worker refusal), `drafting` or
+      `proposed` → `withdrawn` (a POST's replacement), and `proposed` → `approved` or `rejected` (owner decision). Every
+      worker or decision update is a guarded `UPDATE … WHERE id = :id AND status = :expected` under the row lock, and it
+      writes nothing when no row matches; so no statement leaves a terminal state. A decision on a non-`proposed` row
+      answers 409 (FR-PIPELINE-35); a worker update that matches no `drafting` row still reconciles cost (FR-PIPELINE-34).
+    tests_planned:
+      - "test_gates_db.py [db]: for each terminal status, every guarded worker and decision update (drafting → proposed, drafting → refused, drafting|proposed → withdrawn, proposed → approved, proposed → rejected) matches zero rows and leaves the row unchanged; approve and reject of a withdrawn, approved, rejected or refused row answer 409; a worker result for a withdrawn row stores no output and leaves its state while its cost is reconciled"
+  - id: FR-PIPELINE-40
+    text: >-
+      **Tombstoned lessons and plan rows** (blocker 3). A lesson with `deleted_at` set is refused by every compile and
+      publish route: `POST /api/lessons/{lesson_id}/compile`, `/api/compiles/{run_id}/resume` and `POST
+      /api/compiles/{run_id}/publish` answer 404 (FR-PIPELINE-22, FR-PIPELINE-36), and writes nothing. The publish
+      transaction checks `deleted_at IS NULL` under the lesson row lock, so a delete that commits first makes the publish
+      answer 404 and leaves `published_sha256` unchanged. Membership for sector proposals and their decisions
+      (FR-PIPELINE-34, -35) counts only `course_plans` rows whose lesson has `deleted_at` null; a lesson deleted after a
+      proposal was made therefore makes its approval 409 `proposal_stale`. Deleted plan rows are not membership and are
+      not compile candidates (FR-PIPELINE-15).
+    tests_planned:
+      - "test_gates_db.py [db]: publish of a deleted lesson's run answers 404, with lessons.published_sha256 unchanged and no audit row; compile and resume of a deleted lesson answer 404 with no run row; a proposal made before a lesson is deleted is refused at approval with 409 proposal_stale and no version; the proposal's lesson set excludes the deleted lesson"
+  - id: FR-PIPELINE-41
+    text: >-
+      **Versions and rejection** (blocker 4). `course_sectors.version` numbers approved taxonomies only: a course's first
+      approval is version 1, and each later approval is the latest approved version plus 1, never reused. A rejected
+      proposal allocates no version and writes no `course_sectors` row; it keeps its id, its `rejected` state and its
+      `sectors` as proposed, and the course's `approved` view is the same before and after the rejection. A new attempt
+      is a new POST and a new proposal id (never a reuse of the rejected row), and its approval takes the next version.
+      Approve p1, reject p2 and approve p3 gives versions 1 and 2 with no gap in `course_sectors`.
+    tests_planned:
+      - "test_gates_db.py [db]: approve p1, reject p2, approve p3 gives course_sectors versions 1 and 2 and the approved view shows 2 with p3; rejecting p2 leaves course_sectors and the approved view unchanged; a rejected proposal's GET body has its state rejected and no version field"
+  - id: FR-PIPELINE-42
+    text: >-
+      **Consistent cost snapshot** (blocker 5). `GET /api/costs?lesson=` (FR-PIPELINE-37) reads every ledger figure of one
+      response inside one database snapshot: the lesson's run ids and its course's proposal ids are read and summed either
+      in one statement or in a transaction set to `REPEATABLE READ` before its first ledger read. No settlement committed
+      during the request appears in some runs or proposals and not in others. The lesson `spent_usd` is the sum of the run
+      `spent_usd` values, and each `by_task` entry is the sum of the runs' task amounts, all from the same rows.
+    tests_planned:
+      - "test_gates_db.py [db]: a settlement committed on a second connection after the first ledger read of the request does not appear in that response (a test seam, `reader.pipeline.gates.after_first_ledger_read`, is called once and holds the second connection's commit); the response's lesson total equals the sum of its run totals and its by_task equals the per-task sums; the next request shows the settlement"
+# Green note 2026-12-08 (code review round 1), FR-PIPELINE-43..45 (tests/pipeline/test_events_db.py): the replay test
+# re-runs a recorded step and checks that no event is added; a failed stage_done append leaves no step row and no
+# event; a second connection sees neither the step row nor its event before the commit; a run cancelled during its
+# findings step (cancel in the same transaction, before the guarded UPDATE) and a budget-refused run append no
+# pipeline.g2_waiting and write no publishable report; a g2 event has its delivery row for a linked chat; status
+# reads append nothing. The G1 test links a chat and asserts exactly one delivery row for pipeline.g1_waiting.
+# Green note 2026-12-08 (code review round 2), FR-PIPELINE-45 (tests/pipeline/test_events_db.py): the cancelled-findings test
+# records that its wrapper around _finish ran, so the assertions after it prove the guarded path was reached.
+  - id: FR-PIPELINE-43
+    text: >-
+      **Stage progress.** Each step that writes a `compile_steps` row (a `pipeline.stage` or `pipeline.verify` step
+      of the run's order) appends `pipeline.stage_done` {run_id, lesson_id, step, stage} for the run's owner in the
+      same transaction that writes that row, so the event commits with the step or not at all (the run's job
+      transaction, SRV-EVENTS FR-EVENTS-4). `stage` is the stages.yaml name of the step. A replayed step (its row
+      already present), a refused step and a cancelled run append nothing. `notify` is false: the event feeds the
+      SSE stream (SRV-EVENTS FR-EVENTS-44) only. A run that ends `stage_failed` appends nothing here: that status
+      is derived from `job_keys` (FR-PIPELINE-11) and no handler writes it; the web learns it by polling the run's
+      status while the run is not finished (on every SSE event, on every reconnect and every 15–30 s; WEB track B2's
+      contract), so no event kind exists for it in v1.
+    tests_planned:
+      - "server/tests/pipeline/test_events_db.py [db]: a converged run appends one pipeline.stage_done per completed step, in step order, with run_id, lesson_id, step and stage; a step whose job raises after its row write leaves no event and no row; a replayed step appends nothing; the event row and the step row commit together (a second connection sees neither before the commit)"
+  - id: FR-PIPELINE-44
+    text: >-
+      **The gate seam's body.** Q5's seam stays the only emit point of the gates: `reader.pipeline.signals`
+      `gate_waiting(conn, owner_id, gate, object_id)` keeps its arguments and becomes a coroutine, awaited at its
+      two call sites (sectors.py `_store`, steps.py `_finish`); its body is the emit. It reads the event's remaining
+      ids on `conn` (so the call sites pass nothing new): for gate `"g1"`, `object_id` is the proposal id and the
+      body reads the proposal's `course_id` (`sector_proposals`); for gate `"g2"`, `object_id` is the run id and the
+      body reads the run's `lesson_id` and that lesson's `course_id` (`compile_runs` joined to `lessons`). It then
+      appends `pipeline.g1_waiting` {course_id, proposal_id} or `pipeline.g2_waiting` {course_id, lesson_id, run_id}
+      for `owner_id` (SRV-EVENTS FR-EVENTS-42) and calls SRV-NOTIFY `fanout(conn, event_id=…)` on it in the same
+      transaction (FR-NOTIFY-10). It never calls `dispatch` (a job handler's rows are relayed by the pump,
+      FR-NOTIFY-11 b). Any other `gate` value raises `ValueError`. `notify` is true for both kinds. The emit is part
+      of the gated transaction: a failure in it (a database error, an `EventError`) rolls back the proposal's move to
+      `proposed` or the findings step's report with it, so the job's retry may repeat its model call (and its
+      spend); a G1 or G2 state is never committed without its event.
+      **G1.** The call site is unchanged (FR-PIPELINE-34, sectors.py `_store`): it calls the seam only when
+      `store_drafting` moved the proposal from `drafting` to `proposed` (one row changed), in that transaction. A
+      proposal that is withdrawn, replaced or decided, and a run that fails or is superseded before `proposed`,
+      appends nothing. **`published`** stays a no-op (`signals.published` keeps its body `return None` and its
+      synchronous call in the publish transaction): no event is emitted for a publish, because the publish answer
+      already re-reads the lesson and the web needs no wake-up for it.
+    tests_planned:
+      - "server/tests/pipeline/test_events_db.py [db]: a sectors run that reaches proposed appends one pipeline.g1_waiting {course_id, proposal_id} for the owner and one notify delivery row per linked channel (fake Bot API); a sectors run that fails or is refused before proposed appends none; a proposal replaced during the call (store_drafting changes no row) appends none; a withdrawn proposal's rerun does not append a second event for the same proposal; a publish appends no event; gate_waiting with an unknown gate raises ValueError"
+  - id: FR-PIPELINE-45
+    text: >-
+      **G2 waiting.** The G2 emit is the seam's body (FR-PIPELINE-44) with gate `"g2"`, called only from the
+      findings step's `_finish` (FR-PIPELINE-8, -36 as revised) and only when both hold: the report it writes
+      is publishable (`report["publishable"]` true), and its guarded `UPDATE compile_runs … WHERE id = :r AND
+      cancelled_at IS NULL` matched the row (the statement gains `RETURNING id` and the call follows only when a row
+      came back). So a run whose report is not publishable (`open_findings`, a failing check), a budget-refused run
+      (steps.py's refusal path writes `g2 = {"publishable": false, …}` on its own connection and never calls the
+      seam) and a run cancelled while its findings step ran append nothing. The write and the event commit in the
+      findings job's run transaction: a failed attempt rolls both back, and a committed run's key ends `succeeded`
+      and is not run again (SRV-EVENTS FR-EVENTS-4), so one run appends at most one
+      `pipeline.g2_waiting` (INV-NOTIFY-1 keeps one delivery per event and channel).
+    tests_planned:
+      - "server/tests/pipeline/test_events_db.py [db]: a converged publishable run appends exactly one pipeline.g2_waiting {course_id, lesson_id, run_id} with its delivery rows in the findings step's transaction; an open_findings run (publishable false) appends none; a budget-refused run appends none; a run cancelled during its findings step (cancelled_at set before _finish's UPDATE) appends none and writes no report; a rolled-back findings transaction appends none; status reads append nothing"
 
 invariants:
   - id: INV-PIPELINE-1
@@ -695,12 +967,14 @@ invariants:
       For any sequence of stage results (VEC-PIPELINE-2 and generated ones), a run never starts a model step whose reserve
       would exceed a cap, never runs more than `max_revise_loops` loops, and ends in exactly one derived terminal state
       with every unresolved problem present as an `open` cell (property test with a fake provider). **Replaced by
-      ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-1.**
+      ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-1.** **Revised by graded_revision (2026-12-06):
+      `graded_revision.revisions` → INV-PIPELINE-1.**
   - id: INV-PIPELINE-2
     text: >-
       A model step never calls the provider when a completed step of the same lesson has the same `input_sha256`, in this
       run or an earlier one; a step job never calls it again after it succeeded (SRV-EVENTS INV-EVENTS-3). **Revised
-      by ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-2.**
+      by ADR-0039 (in force 2026-11-26): `revisions` → INV-PIPELINE-2.** **Revised by graded_revision (2026-12-06):
+      `graded_revision.revisions` → INV-PIPELINE-2.**
   - id: INV-PIPELINE-3
     text: >-
       Every span citation in a stored revision names a span of the lesson's source, with page and title taken from
@@ -723,6 +997,10 @@ invariants:
       log record (message, arguments or exception text of every record reaching the root logger's handlers at DEBUG) and in no attribute,
       event or status of any span the api exports (in-memory exporter behind SRV-OBS's allow-list exporter). [db]
       test_pipeline_logs_db.py.
+  - id: INV-PIPELINE-7   # graded_revision (2026-12-06)
+    text: >-
+      **Prerequisite edges stay a DAG and the lesson stays as checked.** The text is `graded_revision.invariants`
+      → INV-PIPELINE-7. test_prerequisites.py (property), test_prerequisites_db.py.
 
 nfr:
   - id: NFR-PIPELINE-1
@@ -733,10 +1011,10 @@ nfr:
 
 vectors:
   - id: VEC-PIPELINE-1
-    source: The compile steps as data (ADR-0039 revision → `revisions` VEC-PIPELINE-1)
+    source: The compile steps as data (ADR-0039 revision → `revisions` VEC-PIPELINE-1; graded_revision → `graded_revision.revisions` VEC-PIPELINE-1)
     file: spec/fixtures/SRV-PIPELINE/stages.yaml
   - id: VEC-PIPELINE-2
-    source: Loop decision table for the four-check order (ADR-0039 revision → `revisions` VEC-PIPELINE-2)
+    source: Loop decision table for the four-check order (ADR-0039 revision → `revisions` VEC-PIPELINE-2; graded_revision → `graded_revision.revisions` VEC-PIPELINE-2)
     file: spec/fixtures/SRV-PIPELINE/loop-cases.yaml
   - id: VEC-PIPELINE-3
     source: G2 report on SRV-LESSON's deferred g2 cases (F01-based) plus binding, claims, stage-record and delta cases
@@ -751,14 +1029,20 @@ vectors:
     source: Credibility by verdict — each verdict with in-set and out-of-set values, forced verdicts, source_too_large, 1 with one and with two materials
     file: spec/fixtures/SRV-PIPELINE/credibility.yaml
   - id: VEC-PIPELINE-7
-    source: Rule cases — one notebook per rule of FR-PIPELINE-24 that fires it alone, the lab reference cases of FR-PIPELINE-25 (including an unknown reference alias and an alias-to-span-id round trip), and a clean notebook
+    source: Rule cases — one notebook per rule of FR-PIPELINE-24 that fires it alone, the lab reference cases of FR-PIPELINE-25 (including an unknown reference alias and an alias-to-span-id round trip), and a clean notebook; graded_revision adds the graded base and FR-PIPELINE-31's cases (`graded_revision.revisions` → VEC-PIPELINE-7)
     file: spec/fixtures/SRV-PIPELINE/rules.yaml
+  - id: VEC-PIPELINE-8
+    source: The prerequisites stage's pure steps on hand-built registries and model outputs (`graded_revision.vectors` → VEC-PIPELINE-8)
+    file: spec/fixtures/SRV-PIPELINE/prerequisites.yaml
 
 # Tests: FR-PIPELINE-9 is exercised at [image] level with F01's lab (spec/fixtures/SRV-LESSON/F01.ipynb) against
 # the kernel image built from sandbox/ under a per-run tag `reader-kernel:test-<pid>.<random>`, removed at the end of
 # the module (never `reader-kernel:local`, the live stack's tag; OPS-SANDBOX header, test image, 2026-11-23): two
 # runs, asserts pass, outputs identical; with a tampered assert (lab fails); and with a cell that sleeps past the
 # timeout (lab fails). The fixture builds, runs and removes the container and the tag inside one `try`/`finally`.
+  - id: VEC-PIPELINE-9
+    source: "Sector proposal outputs (no book text): valid; 0 and 13 sectors; a bad id, a duplicate id, a 65-character id; an empty title; each of LF, CR, VT, FF, FS, GS, RS, NEL (U+0085), LINE SEPARATOR (U+2028) and PARAGRAPH SEPARATOR (U+2029), U+0000, lone high surrogate U+D800 and lone low surrogate U+DC00 in a title; an unknown lesson id; a lesson in no sector; a lesson in two sectors (valid); not an object; extra keys ignored"
+    file: spec/fixtures/SRV-PIPELINE/sectors.yaml
 
 defers:
   - "Publish (gate G2) as an owner action, with an immutable published revision and no override (ADR-0009 stage 7)."
@@ -772,6 +1056,11 @@ defers:
   - "WEB-AUTHORING (trigger, progress and G2 in the browser); the slice uses the routes."
   - "A `fresh` flag on the compile route that skips cross-run reuse (FR-PIPELINE-5), for a recompile meant to resample the model."
   - "Raising `source_max_chars` beyond L02 use: the 300,000-character bound is applied to L02 only until a chapter of that size is measured."
+  - "V.pipeline-gates: serving `published_sha256` to learners (SRV-LESSON reads, WEB-SESSION, phase B1) and the G1/G2 screens (WEB-AUTHORING, phase B2)."
+  - "V.pipeline-gates: events for the gates (phase B4 replaces the `signals` bodies)."
+  - "V.pipeline-gates: using the learner's goal profile in the proposal (ADR-0015 'and the learner's profile'; ADR-0046's consent): the prompt reads the outline and the lessons only."
+  - "V.pipeline-gates: lower sector levels from findings (ADR-0015) and the KB's use of `course_sectors` (SRV-KB)."
+  - "V.pipeline-gates: a measured cost of the sector proposal."
 
 owner_notes:
   - "Declared deviation from ADR-0005: 23 lessons × $8.00 = $184, above ADR-0005's $100 for the course. The $200 monthly budget (budgets.monthly_usd) is the remaining guard; an ADR-0005 amendment (status proposed) is drafted when the full pipeline lands with measured per-lesson costs."
@@ -1204,7 +1493,9 @@ revisions:
 # active pack's (`reader.ingest.views`: `<sha>:<seq>` for a legacy pack, the locator for r3), so the change is
 # inert until the r3 bump. Paired: SRV-LESSON's revision (gate (e)), which accepts the locator and requires the hash.
 # Stated consequence (P2 (6), unchanged): after the pilot's r3 pack is active, FR-PIPELINE-3's `input_sha256` of
-# every step misses once (the source spans and their ids change), so each lesson's next compile pays in full.
+# every step misses once (the source spans and their ids change), so each lesson's next compile pays in full.  - id: FR-PIPELINE-11
+    text: "As approved, plus `g2_state` in the run body (FR-PIPELINE-36) and the publish route. (V.pipeline-gates)"
+
 proposed_revisions:
   - id: FR-PIPELINE-7
     text: >-
@@ -1337,3 +1628,537 @@ kl_route_revision:  # V.kl-factcheck-route (2026-11-30): FR-PIPELINE-26's route 
   code_review_round_2: "deep-reviewer (Fable) on ed260e9: changes, 3 blocking, fixed: (1) section mode reused route rows (the row now holds the args hash, which is the section key): the section lookup requires `report -> 'route' IS NULL`, with a [db] test (route compile, switch to section, recompile: fact_check reruns); (2) the production port's channel pipeline and question_type fact_check unpinned: the production-port test spies on search find; (3) 'a reusable fact_check plans no judge.find' tested through loop_plan itself. Non-blocking applied: the caller's provider flag and the empty-item divisor asserted; FR-PIPELINE-26's reuse-key wording; this green note. Not changed: cross-item dedup under the guard cut (conservative: an extra loop), SQLAlchemyError in _try_prepare after a paid call (the transaction fails anyway)"
   green: "2026-11-30 (superseded in part by code review rounds 1-2: the row keeps the job-args hash, the key is report.route.key; ProductionFind became fact_source.production_phase): steps.py wired (step-start prepare, the route key as the row's input_sha256, the WHERE exclusion of route.reusable false, the cancel/budget_refused re-read after the finds, the incomplete rule after validation, loop_plan's route sizing and judge.find entries, the locator map in revise's payload); Runtime.find with ProductionFind; test_fact_source_db.py [db] added; `fact_source.POLICY` seam (default `search.policy.current()`, which needs reader.yaml) so the [db] tests bind the shipped policy file"
   green_corrections: "Green corrections (test data, no oracle weakened): the guard-cut case expects the kept cards in first-seen order (a1, a2, b1: chosen a1, b1, a2), as choice 1 renders them; the budget_min case reads the shipped policy file (`policy_mod.policy()`), since `current()` needs reader.yaml; comments made ASCII for ruff"
+
+# ---- Graded revision (V.pipeline-graded, 2026-12-06; ADR-0041 Rework row 4): PROPOSED, under deep-reviewer ----
+# The compile produces ADR-0041's graded lesson: the drafter asks for `teaches`, keyed pretest and check items and
+# recall concepts in SRV-LESSON FR-LESSON-33's shapes; the rule check enforces the cross-cell rules that SRV-LESSON
+# leaves to this module; a new `prerequisites` stage runs once after the checks pass and proposes the lesson's new
+# concepts and `requires` edges to SRV-KB's registry as one G2 batch; the draft's output cap becomes 64,000. Complex
+# areas (AGENTS.md): the compile pipeline's verification stages and cost math; deep-reviewer until approve.
+# Items move into `requirements`, `invariants`, `vectors` (new ids) and replace the revised ids' text (each base
+# entry gains a pointer) only together with their Red tests (H2, T5).
+graded_revision:
+  task: V.pipeline-graded
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-06
+  promotion: >-
+    2026-12-06 with the Red tests: FR-PIPELINE-30..33 in `requirements`, INV-PIPELINE-7 in `invariants`,
+    VEC-PIPELINE-8 in `vectors`, each pointing here; every revised id's base entry carries a pointer to its entry in
+    `graded_revision.revisions`; ADR-0041 joined `adr:`; SRV-KB's two defers and SRV-OBS's header carry their
+    paired notes.
+  red: >-
+    2026-12-07: Red tests test_graded_build.py, test_prerequisites.py [unit], test_prerequisites_db.py [db]; changed
+    test_rules.py (graded base), test_stages.py, test_loop_rule_db.py (the plan's fourth call, sums 2.98 and 3.82),
+    test_pipeline_db.py (VEC-PIPELINE-2 through the fixture), conftest.py (the fake drafter's graded lesson and the
+    prerequisites answer; test data, no oracle weakened).
+  code_review: >-
+    deep-reviewer (Fable) on 54f36307: VERDICT approve, no blocking. Non-blocking applied: a [db] test that a
+    recompile refused at prerequisites proposes no batch and withdraws the earlier one (owner item 5); the review
+    prompt's report format names `<claim or item id or null>` as the spike's measured prompt does (P1 deviation
+    closed); stages.py refuses an `order.passed` other than empty or `[prerequisites]` (the handler is specific to
+    that stage); a comment that the batch cut removes only recall-only concepts because the pretest and check
+    rules passed; FR-PIPELINE-33's "unreachable" stated under READ COMMITTED. Not changed (stated in the spec): a
+    later lesson's missing blob fails the step after its paid call.
+  green: >-
+    2026-12-07: stages.py (`order.passed`), rules.py (seven graded rules, RULES_VERSION 2), notebook.py (`teaches`),
+    prompts (draft, revise, review edited in place; prerequisites.v1.md), prerequisites.py (parse, settle,
+    proposal), steps.py (the prerequisites step, its KB write after read (2), findings' withdraw before
+    write_revision, the loop plan's prerequisites call, G2's `prerequisites` and `withdrawn`). Test data changed in
+    the other [db] files whose runs now pass through prerequisites (a prerequisites result after a passing review,
+    the fake drafter's graded lesson); no oracle weakened.
+  review: >-
+    deep-reviewer (Fable). Round 1 on b9a5d87c: changes, 4 blocking, fixed in 04db6861: (1) no rule required a
+    pretest (ADR-0041 Consequences) → `pretest_missing`; (2) the findings step's `withdraw` had no position and the
+    KB writes no cancel test, with a lock-order inversion against `write_revision` under two open runs of one
+    lesson → read (2), then the KB write, then `write_revision`, one order in both steps, and two cancel tests;
+    (3) FR-PIPELINE-3 and -24 changed without revision entries → added, ADR-0041 joins `adr:`; (4) the run cap
+    under the revised loop plan was not computed → $3.211 plan, loop 3 admitted at $7.582, refused at $8.22 with
+    revise at 64,000 (owner item 1). Non-blocking applied: claims-list size, the qualified no-refusal sentence,
+    floors, the SRV-OBS root count, WEB-UI and SRV-KB paired notes, G1-order resolution and BlobMissing, owner
+    items 4–5, sha256 pins, output_invalid attempts in the live record, two more rule cases, RULES_VERSION pinned,
+    INV-PIPELINE-7's FR-KB-5 conditions, the `deploy` paragraph. Round 2 on 04db6861: VERDICT approve; its three
+    notes applied (the run-cap pin to the cent, the deploy rule list, the exact hashed strings). Approved by agent.
+  source: >-
+    ADR-0041 (accepted 2026-12-04): Decision 1 (graded cells, `teaches` at most 10, the two pipeline rules, "the
+    drafter proposes `teaches` and the item concepts as `con:` ids, matched against the registry by exact id or
+    alias. An unmatched id is new and is flagged for owner review at G2"), Decision 4 (the `prerequisites` stage:
+    once per compile, on the final draft, after adversarial review passes and before G2, outside the loops; only
+    adds `requires` edges from `teaches`; an edge records its model-named source; cycle-closing edges dropped by
+    the stage's own code and reported at G2; G1-order contradictions reported at G2, order unchanged; owner
+    approval at G2 as one review-queue batch with the lesson's new concepts), Rework row 4 (VEC-PIPELINE-1;
+    FR-PIPELINE-24; FR-PIPELINE-5; FR-PIPELINE-13). spikes/prerequisites-cost/RESULT.md, "Re-measure 2026-12-06":
+    PASS, two L02 runs of the ADR-0041 configuration without A1 at a 64,000-token notebook cap: F $6.2984 (1 loop)
+    and $6.7001 (0 loops) ≤ $8; notebook outputs 24,709 and 20,551 tokens (draft), 22,427 (revise, run 1);
+    `prerequisites` $0.445684 and $0.395720 (2,785 and 2,140 output tokens), and $0.428904 on 2026-12-05;
+    `teaches` 10 and 8; 0 rule failures on every final notebook. The spike's prompts.py (`GRADED`, `KEYS_REVIEW`,
+    `PREREQUISITES`) and rules.py (`_rules` without A1, `check_prerequisites`) are the measured reference, ported
+    here; spikes are never imported. SRV-LESSON FR-LESSON-33 (shapes and the cross-cell rules it leaves here),
+    FR-LESSON-34 (`graded_items`, `lesson_meta`, `graded_items_of`). SRV-KB FR-KB-1 (`is_concept_id`), FR-KB-3
+    (`acyclic`), FR-KB-4 (`resolve`), FR-KB-5 (`propose`), FR-KB-7 (`load`), FR-KB-10 (`withdraw`), and its two
+    defers that this revision decides (the cycle report and the G1-order report). SRV-AGENT FR-AGENT-9 (the reserve,
+    `ledger.worst_case`).
+  not_in_scope: >-
+    ADR-0044 (A1 `principle_pair`, `skills_plan`, faceted items): off, since principle-pair-cost failed its rule
+    (RESULT.md 2026-12-05) and the re-measure ran without A1. The revise cap is the owner's decision of 2026-12-07 (64,000; owner_items 1). A live paid compile
+    (the coordinator runs it after merge, FR-PIPELINE-13). Web screens (WEB-KB already lists batches; a G2 view of
+    the run's prerequisites record is WEB-AUTHORING's). SRV-OBS registration of the new prompt file.
+
+  decisions:
+    - "P1 Prompts are the spike's measured text, edited into the v1 files in place (prompt_version stays v1; FR-PIPELINE-3 hashes the file content, so every step input changes and nothing is reused across this change). draft.v1.md and revise.v1.md gain the spike's `GRADED` block verbatim, its envelope `{\"teaches\": [CONCEPT, ...], \"cells\": [CELL, ...]}`, the `check` kind (`items`), recall's optional `concepts` and graded diagnostic questions. adversarial_review.v1.md gains `KEYS_REVIEW` verbatim. fact_check.v1.md is unchanged (the spike's check-cell line is A1's principle item). prerequisites.v1.md is the spike's `PREREQUISITES` verbatim. Deviation, stated: the shipped draft and revise keep their lab text (the spike replaced it with \"This lesson has no labs\" because L02 has none); on a lab-free source the two prompts differ only in that text, unmeasured on a lab-bearing lesson."
+    - "P2 A malformed `teaches`, graded item or answer key is SRV-LESSON's schema refusal at build, so `output_invalid`, a retry of the same call (D7), not a loop; the spike counted `teaches_invalid`, `item_invalid`, `answer_invalid` and `check_items_count` as rule failures. Measured: 0 rule failures on all four final notebooks of the two spike configurations' valid runs, so the difference was not exercised. What the schema cannot see across cells is the rule check (FR-PIPELINE-31)."
+    - "P3 The new stage runs only on a run that stops `passed` (ADR-0041: \"after adversarial review passes\"), as order data: `order.passed: [prerequisites]`. It is a model step, not a check: it never fails, never loops and adds no open cell; its budget refusal is FR-PIPELINE-5's like any model step's (`budget_refused`, then `findings`, state `budget_exhausted`)."
+    - "P4 The loop rule plans it (FR-PIPELINE-23 revised): every loop that may end `passed` is followed by one `prerequisites` call, so a loop is admitted only if its calls plus that call fit (the spike's loop rule did the same; ADR-0041's F counts one prerequisites run). The first pass stays unplanned."
+    - "P5 Cycles and G1 order: the stage drops a cycle-closing edge itself through FR-KB-3 `acyclic`, against the owner's current registry and the edges it kept, and reports drops and G1-order conflicts on the run's G2 report (FR-PIPELINE-33). This answers SRV-KB's two defers: the stage drops before `propose` and carries the drops to G2 itself; the order report is a G2-report field, not a batch field. SRV-KB's view still drops at approval what a later approval makes cyclic (FR-KB-6)."
+    - "P6 New concepts get a label made from the id (`con:double-spend` → `double spend`): the drafter writes ids only, and asking it for labels is an unmeasured prompt change. A label edit is SRV-KB's defer (a new label is a new concept plus a merge)."
+    - "P7 The stage changes no notebook and writes no lesson revision (its `compile_steps.output_sha256` is null): SRV-LESSON's provenance stage enum has no `prerequisites`, and a revision equal to its input would add a stage record for nothing. The current revision stays the review's until `findings` writes F."
+    - "P8 Reuse: the stage's model output (the validated edge candidates) is reused by input_sha256 like any model step (INV-PIPELINE-2); the registry pass and the batch are recomputed on every run, reused or not, because the registry and the course's later lessons change between runs."
+
+  bounds:
+    draft_max_output_tokens: 64000    # stages.yaml; RESULT.md re-measure 2026-12-06 (the 2026-12-05 run 1 draft
+                                      # reached 32,000 and was cut); the bundled CLI's cap for claude-opus-5-5 is
+                                      # 128,000 and its non-streaming fallback 64,000 (progress.yaml remeasure)
+    revise_max_output_tokens: 64000   # owner, 2026-12-07 (docs/decisions/2026-12-07-owner-confirm-11.md item 3);
+                                      # the re-measure's revise used 22,427 at the 64,000 measurement setting
+    prerequisites_max_output_tokens: 16000  # the report cap; measured 2,140–2,785 (3 runs)
+    prerequisites_floor_usd: 0.45     # the largest measured cost, $0.445684, rounded up (stages.yaml convention)
+    prerequisites_per_concept: 5      # the spike's PREREQ_PER_CONCEPT_MAX and its prompt's "at most 5 per concept"
+    batch_items: 200                  # SRV-KB bounds.batch_items, read from reader.kb.store
+
+  requirements:
+    - id: FR-PIPELINE-30
+      text: >-
+        **Graded drafting** (ADR-0041 Decision 1; SRV-LESSON FR-LESSON-33). The draft and revise prompts ask for
+        the graded lesson in the spike's measured words (P1): the model's object is `{"teaches": [concept id, ...],
+        "cells": [...]}`; a `diagnostic` question is `{id, text, concepts: [one concept of teaches], answer}`;
+        exactly one `check` cell `{items: [{id, text, concepts: [one], answer}]}` (1–20 items, at least 2
+        machine-graded per taught concept); `recall` may carry `concepts` (1–5); an `answer` is one of SRV-LESSON's
+        four shapes. The adversarial review's prompt adds the keyed-item question (`KEYS_REVIEW`). When code builds
+        the notebook (FR-PIPELINE-3), a top-level `teaches` of the model's object is copied, as written, to
+        `metadata.reader.teaches`; any other top-level key but `cells` is ignored; the graded fields of a cell pass
+        through like its other kind fields (they hold no alias). SRV-LESSON's validation then applies (FR-LESSON-1
+        steps 6b and 7c): a malformed `teaches`, item or key is `output_invalid` (P2). A missing `teaches` validates
+        and fails the rule check. `to_compact` returns `{"teaches": [...], "cells": [...]}` for a notebook with
+        `teaches` (else `{"cells": [...]}` as before), so `build(to_compact(n))` keeps it. `language` is not asked for
+        (defers).
+      tests_planned:
+        - "add server/tests/pipeline/test_graded_build.py [unit]: build copies teaches to metadata.reader.teaches and keeps diagnostic, check and recall graded fields; to_compact returns teaches first and build(to_compact(n)) == n; an 11-concept teaches, a choice key outside its options, a check item without concepts, a check item with two concepts and a 21-item check cell are output_invalid; a model-written top-level `arms` or `language` is not stored; a notebook without teaches builds; the ported blocks are pinned by sha256 constants of the spike's strings, UTF-8: `GRADED.strip()` (d5cb9801…, 1,116 characters) as a substring of draft.v1.md and revise.v1.md, beside the envelope line `{\"teaches\": [CONCEPT, ...], \"cells\": [CELL, ...]}`; `KEYS_REVIEW` (2cf6511d…, 188) as a substring of adversarial_review.v1.md; `PREREQUISITES` (fc7fc93c…, 855) equal to prerequisites.v1.md with its final newline stripped; and fact_check.v1.md holds neither block"
+    - id: FR-PIPELINE-31
+      text: >-
+        **Graded rules** (ADR-0041 Decision 1 and Consequences: "Every compiled lesson carries concept ids, a
+        pretest with keys and a check cell"; the cross-cell rules SRV-LESSON FR-LESSON-33 leaves to this module).
+        stages.yaml `rules` appends, in this order, seven pure rules of `reader.pipeline.rules` over the stored
+        notebook: `teaches_missing` (`metadata.reader` has no `teaches`; cell and claim null); `pretest_missing`
+        (no `diagnostic` cell holds a graded question; cell and claim null); `pretest_ungraded` (a `diagnostic`
+        question without `concepts` and `answer`; cell = the diagnostic, claim = the question id);
+        `pretest_concept_untaught` (a graded question whose concept is not in `teaches`); `check_cell_count` (the
+        notebook does not hold exactly one `check` cell; cell and claim null); `check_concept_untaught` (a check
+        item whose concept is not in `teaches`; claim = the item id); `concept_items_missing` (a concept of
+        `teaches` with fewer than 2 machine-graded check items, answer type `choice`, `number` or `exact`, counted
+        over every check cell; cell and claim null, one failure per concept in `teaches` order). Without `teaches`
+        the three rules relative to it report nothing (`teaches_missing` does). A `self` item counts for nothing;
+        recall concepts are not checked against `teaches` (a recall card may name a concept taught elsewhere). Texts
+        are fixed sentences naming cell, item and concept ids only (a concept id is pattern-bound, FR-KB-1). Report
+        order stays FR-PIPELINE-24's: cell order, then rule order, cell-less failures last. `RULES_VERSION` becomes
+        "2" (it is part of the rules step's input, so no rules step of the old version is reused).
+      tests_planned:
+        - "change spec/fixtures/SRV-PIPELINE/rules.yaml (VEC-PIPELINE-7) and test_rules.py: every case gains the fixture's graded base (teaches [con:a], one diagnostic with one graded question on con:a, one check cell with two choice items on con:a) unless it sets its own; one case per new rule firing it alone (pretest_missing: no diagnostic; and a diagnostic whose only question is ungraded fires pretest_ungraded and pretest_missing); a two-check-cell case; a check with one choice and one self item on con:a (concept_items_missing); a `number` and an `exact` item counted; a recall card naming a concept outside teaches passes; a teaches-less case firing only teaches_missing and the rules not relative to teaches; the clean case passes; RULES_VERSION == \"2\""
+    - id: FR-PIPELINE-32
+      text: >-
+        **The `prerequisites` stage** (ADR-0041 Decision 4; P3). Data: stages.yaml gains `{name: prerequisites,
+        task: draft, max_output_tokens: 16000, floor_reserve_usd: 0.45, output: prerequisites_report}` and
+        `order.passed: [prerequisites]`. **When:** the check decision that passes the last check records `next:
+        prerequisites` (the first stage of `order.passed`; `findings` when that list is empty) with `stop: passed`;
+        after it, `findings`. No other stop runs it, so it runs at most once per run, on the final notebook (the
+        review's credibility-stamped revision), outside the loops. A refusal wins over `next` as for any step
+        (FR-PIPELINE-5). **Call:** system prompt = the lesson's source (FR-PIPELINE-2, never the route) + the
+        preamble + `prompts/prerequisites.v1.md`; user prompt `{"notebook": to_compact(current), "teaches":
+        [teaches]}`; task `draft` (Opus, the measured model; so the run's effective task budgets and the live
+        check's D6 assertion are unchanged); `input_sha256` as the model checks' (stage, source, the notebook's
+        sha256, prompt version and content, model); the stale and cancel reads of FR-PIPELINE-5 and -20 apply.
+        **Output** (pure, `reader.pipeline.prerequisites.parse`): a JSON object whose `edges` is a list of at most
+        `bounds.items_max_per_report` items, else `output_invalid`. An item is a candidate iff it is an object, its
+        `from` is a string in the notebook's `teaches` and its `to` passes FR-KB-1; any other item is counted as
+        `invalid`, never stored (it may hold any text). A candidate's `source` is the span id of `{"span": alias}`
+        when the alias is in the lesson's source, else null; `reason` is read by no code. The report stores
+        `edges: [{from, to, source}]` in output order and `invalid` (a count), plus `notebook_sha256` and
+        `model_sha256` as the checks' reports do (FR-PIPELINE-23's reuse test reads them). **Registry pass**
+        (pure, `reader.pipeline.prerequisites.settle`, recomputed on every run, P8): with R = SRV-KB `load(conn,
+        owner)` (FR-KB-7), each end maps to `resolve(R, id)` (FR-KB-4), or to itself when unknown; then, in
+        candidate order, a candidate is dropped `self` when its two ends are equal, `duplicate` when its pair is
+        already kept, `over_cap` when its `from` already has `bounds.prerequisites_per_concept` (5) kept edges,
+        and `cycle` when FR-KB-3 `acyclic(R.requires ∪ kept, [pair])` drops it; otherwise it is kept. **G1
+        order:** a kept edge whose resolved `to` is not a resolved concept of this lesson's `teaches` but is one of
+        the resolved `teaches` (each id through `resolve(R, id)`, or itself, as the edge ends) of the current
+        revision of a later lesson of the same course (a higher ordinal, neither deleted nor skipped; read through
+        SRV-LESSON `current_sha256` and FR-LESSON-34 `graded_items_of`) is an order conflict `{from, to,
+        lesson_id, ordinal}`, naming the first such lesson; it stays kept, and the order is unchanged. Only later
+        lessons that already have a current revision with `teaches` can be found (defers). A `BlobMissing` or
+        `BlobCorrupt` of such a revision propagates (SRV-LESSON fails closed), so the step dies after its paid
+        call. The stage writes no lesson revision (P7; FR-PIPELINE-12 revised); output_invalid three times is
+        a dead step (`stage_failed`), as for any model step.
+      tests_planned:
+        - "test_prerequisites.py [unit] over VEC-PIPELINE-8 (parse, settle, order conflicts)"
+        - "add server/tests/pipeline/test_prerequisites_db.py [db]: a clean run's steps end rules, lab_verification, fact_check, adversarial_review, prerequisites, findings; the prerequisites call's system prompt starts with the source and ends with prerequisites.v1.md and its user prompt holds the compact notebook and teaches; its compile_steps row has output_sha256 null and no lesson_revision_stages row names it; a run stopping loop_limit, loop_cap or budget_refused has no prerequisites step; a recompile reuses it with zero provider calls and recomputes the registry pass; a prerequisites call refused for budget ends budget_exhausted with findings run and no batch; an output that is not an object three times leaves the run stage_failed; a cancel committed during the prerequisites call leaves no kb_batches row of the run and no step row"
+    - id: FR-PIPELINE-33
+      text: >-
+        **The lesson's concept batch and the G2 record** (ADR-0041 Decisions 1 and 4; SRV-KB FR-KB-5, -10). In the
+        prerequisites step's transaction, after FR-PIPELINE-20's read (2): the batch's concepts are the distinct
+        ids, sorted, among `teaches`, the concepts of every graded item (SRV-LESSON `graded_items`: pretest, check,
+        recall) and the ends of the kept edges, for which `resolve(R, id)` is None, each with the label of P6; its
+        edges are the kept edges whose resolved pair is not in R.requires, in candidate order, each with its
+        `source`. Both empty → no batch. Otherwise `reader.kb.store.propose(conn, owner, lesson_id=run's lesson,
+        concepts, aliases=[], edges)`, which withdraws the lesson's earlier proposed batch (FR-KB-10). Bound: at
+        most 10 + 50 + 50 = 110 items come from `teaches` and the edges; when the batch would pass SRV-KB's
+        `batch_items` (200), recall-only new concepts (in no taught concept and no kept edge) are left out from
+        the end of the sorted list and listed as `unproposed`. A `KbError` from `propose` fails the step as a
+        permanent error (unreachable: every item was validated against R; an approval committed between that read
+        and `propose`'s own, under READ COMMITTED, only makes some proposed items already known, which `propose`
+        accepts and SRV-KB's view drops at approval, while the record keeps the R it was settled against). The step's
+        report gains `kb: {registry_version: R.version, batch: uuid | null, concepts: n, edges: n, kept: n,
+        dropped: [{from, to, reason}], order_conflicts: [{from, to, lesson_id, ordinal}], unproposed: [id]}`.
+        **G2:** the findings step's report on the run (FR-PIPELINE-8) gains `prerequisites` = that `kb` record
+        (null when the run has no prerequisites step) and `withdrawn` = the count SRV-KB `withdraw(conn, owner,
+        lesson)` returned, called in the findings transaction when the run proposed no batch (no prerequisites
+        step, or `kb.batch` null; FR-KB-10: "SRV-PIPELINE calls it when a recompile of the lesson ends without a
+        batch"), else 0. `publishable` reads neither: the batch has its own G2 action (SRV-KB FR-KB-12). A run that
+        ends without `findings` (refused before the draft, cancelled, stage_failed) proposes or withdraws nothing
+        in that step. **Order inside the two steps** (one lock order, so the two cannot deadlock): FR-PIPELINE-20's
+        read (2) of the run row FOR UPDATE first (a cancel seen there returns before any KB write, and the job
+        transaction then commits nothing of the step); then the KB write (`propose`, or `withdraw`), which takes
+        SRV-KB's lesson advisory lock and the batch rows; then, in `findings` only, `write_revision` with its
+        `lessons` row FOR UPDATE (`propose`'s insert takes that row FOR KEY SHARE through the foreign key, after the
+        advisory lock too). Both steps therefore take run row, KB advisory lock, batch rows, lessons row, in that
+        order.
+      tests_planned:
+        - "test_prerequisites.py over VEC-PIPELINE-8's batch cases"
+        - "test_prerequisites_db.py [db]: a clean run proposes one batch (kb_batches row for the lesson, status proposed) whose concepts are the notebook's new ids with id-made labels and whose edges are the kept ones with span-id sources; G2 `prerequisites` equals the step's kb record; after the owner approves that batch, a recompile proposes nothing new (batch null) and withdraws nothing proposed; an edge that closes a cycle with an approved edge is dropped, listed in G2 `dropped` with reason cycle, and absent from kb_edges; an edge into a later lesson's teaches is listed in `order_conflicts` and kept; a run stopping loop_limit after an earlier passed run withdraws that run's proposed batch (G2 `withdrawn` 1, `prerequisites` null); a cancel committed before the findings step's read (2) withdraws nothing (the earlier run's batch stays proposed); no log line holds a concept id"
+
+  invariants:
+    - id: INV-PIPELINE-7
+      text: >-
+        **Prerequisite edges stay a DAG and the lesson stays as checked.** For any owner registry and any
+        `prerequisites` output (property test, Hypothesis, through the pure registry pass): every candidate is
+        exactly one of kept, dropped (with one reason) or counted invalid; the kept edges plus the registry's
+        `requires` are acyclic with no self pair; every edge and concept the batch proposes passes SRV-KB FR-KB-5's
+        validation for that registry; and ([db]) a run's `prerequisites` step writes no lesson revision, starts no
+        loop and runs at most once, only after a `passed` stop.
+      tests_planned:
+        - "add server/tests/pipeline/test_prerequisites.py [unit]: the Hypothesis property over random registries (concepts, merges, requires; built with SRV-KB's pure `view`) and random edge lists (valid, invalid, self, duplicate, over cap, cycle-closing, alias-resolved). FR-KB-5's validation is checked through its public conditions, stated in the test (`reader.kb.store._valid` is private): concept ids pass `is_concept_id`, labels are 1–200 characters, every edge end is a concept of the batch or in R.canonical, no id or pair repeats, and 1–200 items; the [db] tests then call the real `propose`"
+
+  vectors:
+    - id: VEC-PIPELINE-8
+      source: >-
+        The prerequisites stage's pure steps (FR-PIPELINE-32, -33) on hand-built registries and model outputs, no
+        book text: output shape (not an object, `edges` not a list, 401 edges → output_invalid); invalid candidates
+        (unknown `from`, malformed `to`, non-object) counted; a source alias of the lesson and an unknown one; an
+        alias-resolved end; self, duplicate, sixth-edge over-cap and cycle-closing drops (against the registry and
+        within the output); an edge into a later lesson's teaches (order conflict) and into an earlier one (none);
+        the batch: new concepts from teaches, items, recall and edge ends, sorted, with id-made labels; edges
+        already in the registry not proposed; an empty batch; a batch over 200 items cutting recall-only concepts
+      file: spec/fixtures/SRV-PIPELINE/prerequisites.yaml
+      tests_planned:
+        - "test_prerequisites.py reads it"
+
+  revisions:
+    - id: FR-PIPELINE-5
+      text: >-
+        As revised by ADR-0039, plus: when the last check passes, the decision is `next: prerequisites` (the
+        first stage of `order.passed`) with `stop: passed`, and after `prerequisites` the next step is `findings`
+        (FR-PIPELINE-32). `next_stage` reads the recorded `next`, and a refusal still wins over it. `prerequisites`
+        is a model step for the stale-step rule (a run with `budget_refused` skips it and enqueues `findings`).
+      tests_planned:
+        - "change test_stages.py: decide on a passing review returns (prerequisites, passed); next_stage after a prerequisites step returns findings, and with a refusal findings; the property: prerequisites runs iff the run's stop is passed, exactly once, right before findings"
+    - id: FR-PIPELINE-3
+      text: >-
+        As revised by ADR-0039, plus FR-PIPELINE-30: the model's notebook object is `{"teaches": [...], "cells":
+        [...]}` (`teaches` copied to `metadata.reader.teaches`), `to_compact` gives `teaches` back, and the stage
+        list of the prompt files gains `prerequisites.v1.md`.
+      tests_planned:
+        - "test_graded_build.py (FR-PIPELINE-30's tests_planned)"
+    - id: FR-PIPELINE-24
+      text: >-
+        As approved, plus FR-PIPELINE-31: the declared rules are the seven of the approved text followed by the
+        seven graded rules, still pure functions over (notebook, the source's aliases, the strip list, stages.yaml);
+        the graded rules read only the notebook; `RULES_VERSION` "2".
+      tests_planned:
+        - "test_rules.py over the revised VEC-PIPELINE-7 (FR-PIPELINE-31's tests_planned)"
+    - id: FR-PIPELINE-8
+      text: >-
+        As revised by ADR-0039, plus FR-PIPELINE-33's `prerequisites` and `withdrawn` keys. (a)–(d) and
+        `publishable` are unchanged: the prerequisites step changes no notebook, so M, F and the derivations are
+        those of the approved text.
+      tests_planned:
+        - "test_prerequisites_db.py (FR-PIPELINE-33's G2 cases); test_pipeline_db.py: clean-first-pass stays publishable"
+    - id: FR-PIPELINE-12
+      text: >-
+        As approved, except `prerequisites`, which writes no revision (P7): its `compile_steps` row carries
+        `output_sha256` null and the provenance of its call only on the row (model, cost, duration).
+      tests_planned:
+        - "test_prerequisites_db.py: no lesson_revision_stages row for the step, output_sha256 null"
+    - id: FR-PIPELINE-13
+      text: >-
+        As revised by ADR-0039 (D6: each compile task's effective budget equals the $8 run cap, asserted by the
+        live check), checked against the 64,000-token draft and revise (owner, 2026-12-07,
+        docs/decisions/2026-12-07-owner-confirm-11.md item 3: "The revise stage's output cap is 64,000"; the
+        re-measure's revise used 22,427 tokens). **Reserves** (SRV-AGENT FR-AGENT-9 `worst_case` with
+        `custom_system`: (1,000 + ceil(prompt characters / 2.0)) × the 1-hour cache-write rate + max output × the
+        output rate; Opus $8/M and $20/M, Sonnet $4/M and $10/M), at L02's source of 66,385 characters (the
+        spike's rendering, spikes/prerequisites-cost summary.json) with a 52,000-character compact notebook (the
+        measured notebook outputs were 42,188–51,844 characters), a 13,000-character failing report and a
+        4,000-character fact-check `claims` list (about 94 keys; $0.404 without it): draft (64,000) $1.569; revise
+        (64,000) $1.825 ($1.185 at the former 32,000); prerequisites (16,000) $0.807; fact_check (Sonnet, 16,000)
+        $0.412; review (16,000) $0.807. At the 300,000-character source bound: draft $2.504, revise $2.760,
+        prerequisites $1.741. The
+        stage floors stay the measured ones of stages.yaml (the graded prompts' measured costs, draft $0.714,
+        revise $0.896, fact_check $0.275, are above them, but every L02 reserve is its worst case, which is higher
+        still; the stage live check re-measures the floors). **The draft task** holds up to five calls per run: the
+        draft, 3 revises and prerequisites. At L02 the sum of their reserves is 1.569 + 3 × 1.825 + 0.807 = $7.85
+        ≤ $8.00 (D6), so, as long as each call settles at or below its reserve and no call is retried, no
+        draft-task call is refused at L02; a D7 retry (up to 3 attempts per step, each settled) or a continued
+        turn settled above its reserve (SRV-AGENT FR-AGENT-9's continued-turn rule; at 64,000 one recovery request
+        roughly doubles a call) can use that $0.15 margin. At the source bound the sum is $12.53 > $8.00, where the
+        run cap and the loop rule bind first (the bound is not L02's). **The run cap** under the revised loop plan
+        (P4): a loop plans revise $1.825 + fact_check $0.412 + review $0.807 + prerequisites $0.807 = $3.851 at
+        L02, so a loop is admitted only while the run has spent at most 8.00 − 3.851 = $4.149. With the
+        re-measure's settled costs, a first pass that fails at the review ($0.714 + $0.275 + $0.419 = $1.409) and
+        one loop at the measured $1.481 have spent $2.890 (loop 2 admitted at $6.741); after a second loop $4.371,
+        so loop 3 is refused (4.371 + 3.851 = $8.222 > $8.00) and the run stops `loop_cap_run`
+        (`budget_exhausted`) after two loops. At the former 32,000 the same loop 3 was admitted ($3.211 plan,
+        $7.582). This is the stated cost of the owner's decision: on L02 the third loop runs only when the first two
+        passes are cheaper, and every loop's admission needs $0.64 more headroom. **The
+        unreviewed progress.yaml claim** "SRV-AGENT reserve at 64,000 ~$1.62 per draft call, within
+        reader.example.yaml draft budget_usd_per_lesson 4.0 for two calls" is corrected: the reserve is $1.569
+        at L02 (the $1.615 was the spike's own estimate with a 7,000-token CLI allowance, the shipped one uses
+        1,000 beside a custom system prompt); two draft calls are $3.14 ≤ $4.00 at L02 but $5.01 > $4.00 at the
+        source bound; and two calls is the wrong count, since the draft task carries five. With the example's
+        $4.00 and the re-measure's settled costs (draft $0.714, revise $0.896), the loop rule (FR-PIPELINE-23
+        revised, which plans revise $1.825 + prerequisites $0.807 = $2.632 on the draft task) admits loop 1 (0.714
+        + 2.632 = 3.346) and refuses loop 2 (1.611 + 2.632 = 4.243 > 4.00, `loop_cap_task`); under D6's $8.00 the
+        draft task admits all three (loop 3 at 2.507 + 2.632 = 5.139) and the following prerequisites call (3.403 +
+        0.807 = 4.210). So $4.00 is not enough for two loops; FR-PIPELINE-13's D6 value is, and the live check
+        refuses to start below it (live.py `check_budgets`). The example file still holds OPS-DEPLOY FR-DEPLOY-12's
+        pre-ADR-0039 4.0 / 2.0 / 4.0 (owner_items 2). **Timeouts:** at the measured ~125 output tokens a second
+        (26,733 in 213 s, RESULT.md), a 64,000-token request takes ≈ 510 s < SRV-AGENT's 900 s upstream timeout,
+        and with one CLI recovery request ≈ 1,020 s < `stage_job_timeout_s` 1,200 s; a draft or revise needing two
+        or more recovery requests times out and the step dies (`stage_failed`). Measured notebook calls at the
+        64,000 cap used 20,551 and 24,709 tokens (drafts) and 22,427 (revise), ≤ 39 %, so no capped request has
+        been observed at this cap (stated, not changed). The live run of FR-PIPELINE-13 (after merge, by the coordinator) also records `teaches`, the
+        prerequisites record and its cost, and the number of `output_invalid` attempts per step (P2), beside the
+        approved items.
+      tests_planned:
+        - "add to test_prerequisites.py [unit] (FR-PIPELINE-13 arithmetic): ledger.worst_case over the shipped stages.yaml and prompt files at a 66,385-character source, a 52,000-character notebook, a 13,000-character report and a 4,000-character claims list gives the spec's five reserves to the cent, the draft task's five-call sum ($7.85) ≤ the run cap, the $4.00 sequence refuses loop 2 while $8.00 admits all three, and the run-cap sequence admits loop 2 and refuses loop 3 ($8.22 to the cent) at the shipped revise cap 64,000, where a 32,000 revise would have admitted it ($7.58)"
+    - id: FR-PIPELINE-23
+      text: >-
+        As approved (and as revised by kl_route_revision), plus: after the review, the loop's plan holds one
+        `prerequisites` call (task `draft`, prompt estimated from the current notebook and its `teaches`), under
+        the same reuse rule: it is dropped only while every earlier call of the loop is reusable and its own
+        input_sha256, from the notebook an earlier prerequisites step of that model-written revision read, has a
+        completed step (P4).
+      tests_planned:
+        - "change test_loop_rule_db.py: the planned calls are revise, fact_check, review, prerequisites (tasks draft, fact_check, review, draft); the route-mode plan adds the judge.find calls before prerequisites; a recompile whose loop is all reusable plans nothing"
+        - "change VEC-PIPELINE-2 recompiles: expect_planned [[review, draft]] and [[fact_check, review, draft]]"
+    - id: INV-PIPELINE-1
+      text: >-
+        As revised by ADR-0039, plus: `prerequisites` runs exactly once iff the run stops `passed` and no refusal
+        follows, between the last check and `findings`; it never counts as a loop.
+      tests_planned:
+        - "change the Hypothesis property in test_stages.py (FR-PIPELINE-5 revision's line)"
+    - id: INV-PIPELINE-2
+      text: >-
+        As revised, plus: a reused `prerequisites` step makes no provider call; its registry pass and batch are
+        recomputed (P8).
+      tests_planned:
+        - "VEC-PIPELINE-2 recompiles (prerequisites in expect_reused) and test_prerequisites_db.py's recompile case"
+    - id: VEC-PIPELINE-1
+      source: >-
+        As revised by ADR-0039, plus: draft and revise `max_output_tokens` 64,000 (revise: the owner's decision of
+        2026-12-07, owner-confirm-11 item 3); the stage
+        `{name: prerequisites, task: draft, max_output_tokens: 16000, floor_reserve_usd: 0.45, output:
+        prerequisites_report}`; `rules` appends FR-PIPELINE-31's seven names; `order.passed: [prerequisites]`.
+        stages.py loads `passed` (default empty) and refuses a `passed` stage that is not declared or has no task.
+      file: spec/fixtures/SRV-PIPELINE/stages.yaml
+      tests_planned:
+        - "change test_stages.py: the runtime file equals the fixture; draft 64000, revise 64000, prerequisites as above, order.passed; load refuses an undeclared passed stage"
+    - id: VEC-PIPELINE-2
+      source: >-
+        As revised, with `prerequisites` in every case that stops `passed`: its result row `{stage: prerequisites,
+        cost: 0.43}` after the passing review and its stage between the review and findings in `expect_stages`;
+        `reserves` gain `prerequisites: 0.45`, and draft and revise become 1.40 (above the synthetic notebook
+        calls' worst case at the 64,000-token cap, about 1.31, so the table still does not depend on the
+        estimator); the default draft task budget becomes 8.00 (D6; at 4.00 the draft task's plan before loop 3 of
+        four-checks-fail-once, 2.34 + 1.40 + 0.45 = 4.19, would refuse it); a loop's planned sum becomes 1.40 +
+        0.38 + 0.75 + 0.45 = 2.98 (the cases' outcomes are unchanged: loop-cap-before-first-loop 0.84 + 2.98 >
+        2.0; loop-cap-before-third-loop 1.47 + 2.98 = 4.45 ≤ 4.5, then 2.58 + 2.98 > 4.5; budget-refused-mid-loop
+        0.84 + 2.98 = 3.82 ≤ 4.0; loop-cap-task's draft task 0.6 + 1.40 + 0.45 ≤ 4.00 while its review 0.75 >
+        0.70); expect_spent and the recompiles' reuse and planned lists follow; a new case
+        `prerequisites-refused` (cap 1.70: draft 0.6 + fact_check 0.24 + review 0.5 = 1.34, then 1.34 + 0.45 >
+        1.70) ends budget_exhausted with findings and no prerequisites row
+      file: spec/fixtures/SRV-PIPELINE/loop-cases.yaml
+      tests_planned:
+        - "test_stages.py and test_pipeline_db.py read it"
+    - id: VEC-PIPELINE-7
+      source: "As revised, plus FR-PIPELINE-31's graded base and cases (its tests_planned)"
+      file: spec/fixtures/SRV-PIPELINE/rules.yaml
+
+  paired:
+    - "SRV-OBS: tests/pipeline/test_pipeline_obs_db.py (traced to SRV-OBS) counts 11 job roots for one-loop-converges instead of 10 (prerequisites adds one; the test's patched `version_of` gives every root the same version); a one-line paired note in SRV-OBS's header carries it (H2). Registering `reader.prerequisites` in analytics.yaml's `prompts` is SRV-OBS's own task (until then the real `version_of` gives None for that root, FR-OBS-18)."
+    - "SRV-KB: no requirement changes; its published functions are called as written (FR-KB-1, -3, -4, -5, -7, -10). Its two defers on the cycle and G1-order reports gain a one-line note at promotion: decided by SRV-PIPELINE graded_revision P5 and FR-PIPELINE-33."
+    - "SRV-LESSON: no change; FR-LESSON-4 `current_sha256` and FR-LESSON-34 `graded_items`, `graded_items_of` are called as written."
+    - "WEB-UI FR-UI-15: a stage label for `prerequisites` in the owner's run view (messages), listed for its task; until then the stage name shows as the raw key (FR-UI-15's fallback) or not at all."
+    - "The header's `adr:` list gains ADR-0041 at promotion."
+
+  deploy: >-
+    No `order_version` bump. A run open at the deploy continues under the new code: its next rules step runs
+    `RULES_VERSION` 2 (its input changes, so nothing is reused) and fails a pre-graded notebook on graded
+    rules such as `teaches_missing`, `pretest_missing`, `pretest_ungraded`, `check_cell_count` (a loop with the new revise prompt, under the loop rule);
+    a check already recorded with `next: findings` goes to findings without the new stage; a pre-graded notebook
+    past its rules step that passes the review gets one paid `prerequisites` call whose candidates are all invalid
+    (empty `teaches`), so no batch (about $0.4 at L02, stated, not prevented).
+
+  owner_items:
+    - "1. Decided by you on 2026-12-07 (owner-confirm-11 item 3): the revise cap is 64,000, set here. Its consequence, for the record: each revise reserve at L02 is $1.825 instead of $1.185; the draft task's five-call worst case is $7.85 ≤ $8.00 ($0.15 margin); under the run cap a loop plans $3.851, so on the re-measure's costs a lesson whose first pass and two loops fail is stopped before its third loop (4.371 + 3.851 = $8.22 > $8.00, `loop_cap_run`, state budget_exhausted), where 32,000 would have admitted it ($7.58). Patch-based revise or a higher run cap would restore the third loop."
+    - "2. deploy/reader.example.yaml still sets draft 4.0, fact_check 2.0, review 4.0 (OPS-DEPLOY FR-DEPLOY-12, sized before ADR-0039 for two calls per task). With 3 loops and this stage, $4.00 on the draft task stops L02 after 1 loop (loop 2 refused at $4.24, FR-PIPELINE-13's arithmetic). Your reader.yaml needs 8.00 per compile task for the live check (D6, live.py); the example's change is OPS-DEPLOY's D6 item, not made here."
+    - "3. New concepts are labelled from their ids (English slugs such as `double spend`) until the drafter is asked for labels in the lesson's language (an unmeasured prompt change)."
+    - "4. Where you approve the batch (WEB-KB at /concepts) you see its concepts and edges, but not the edges the stage dropped as cycles or the order conflicts: those are in the run's G2 record (`GET /api/compiles/{run}` → `g2.prerequisites`) until a G2 screen shows them (WEB-AUTHORING). An edge's source is a raw span id (on the legacy pack `<sha>:<seq>`, no page) labelled by WEB-KB as unverified and model-named."
+    - "5. A prerequisites call refused for budget leaves a fully checked lesson `budget_exhausted` and withdraws the lesson's earlier proposed batch; recompile when the budget allows. A batch you rejected is proposed again by every recompile that finds the same new concepts."
+
+  defers:
+    - "The drafter sees no registry: a concept taught earlier under another id becomes a new concept, which you merge at G2 by alias (SRV-KB FR-KB-4 (c)). Showing the registry's ids to the drafter is an unmeasured prompt change."
+    - "`metadata.reader.language` (SRV-LESSON FR-LESSON-33): not asked for; SRV-LEARNER falls back to its `default_language`."
+    - "Model-written labels and aliases for new concepts (P6)."
+    - "The cost of `prerequisites` on lessons other than L02 and on a lab-bearing lesson (one stage live check)."
+    - "G1-order conflicts against later lessons that have no current revision with `teaches` yet (not compiled, or compiled before this revision): found only when the later lesson is compiled first."
+    - "Not re-proposing concepts of a rejected batch (it needs SRV-KB to remember rejected ids per lesson)."
+    - "Proposing the batch's concepts without the model call when the prerequisites call is refused for budget."
+
+# ---- Gates revision (V.pipeline-gates, 2026-12-07; docs/plans/finish-v1-2026-12.md track A2): PROPOSED ----
+# G1 as an agent-proposed sector taxonomy that waits for the owner, G2 as a wait plus a publish route, and a
+# per-lesson cost read. No event is emitted: one seam module is called where phase B4 will emit. Complex areas
+# (AGENTS.md): cost math (the proposal's reserve and cap), jobs and idempotency (a new job kind). Items move into
+# the main sections only with their Red tests (H2, T5).
+
+# V.pipeline-gates (promoted from the gates revision, 2026-12-08; reviewed by GPT-6.2 Astra, 7 rounds, VERDICT approve
+# at eef24747, relayed by the coordinator; agent-approved): the metadata of the revision follows.
+task: V.pipeline-gates
+source: >-
+  ADR-0009 (stage 2 "Gate G1: owner approves the plan"; stage 7 "Publish | Immutable lesson revision | Gate G2:
+  owner publishes"; "reruns of a published lesson create a new revision"). ADR-0015 ("the agent proposes [the
+  top levels of a Sector taxonomy] at gate G1 from the material and the learner's profile, the owner approves").
+  ADR-0039 (accepted): F1, the reader.yaml `sectors` tree becomes the `topic` facet; L3's "top level approved at
+  G1". SRV-PIPELINE defers "Publish (gate G2) as an owner action, with an immutable published revision and no
+  override" and "Plan generation (ADR-0009 stage 2) by an agent". SRV-PLAN defers "An agent-proposed plan".
+  SRV-LESSON: `lessons.published_sha256` "exists, nullable, with no write path here" and defers the publish route
+  to SRV-PIPELINE. SRV-AGENT defers a spend route. docs/plans/finish-v1-2026-12.md A2 (events in phase B4).
+ownership: >-
+  The lesson cut stays where it is: the owner's manifest import (FR-PIPELINE-1) or SRV-PLAN's deterministic plan
+  confirmed by the owner (FR-PLAN-9 → FR-PIPELINE-14), each already the owner's G1 approval of the lessons
+  (`course_plans.g1_at`). What the agent adds at G1 is the course's sector taxonomy (ADR-0015) and the assignment of
+  the plan's lessons to it, as a proposal owned by this module that the owner approves or rejects; nothing here
+  changes SRV-PLAN, the lesson cut or `course_plans`. No spec owned sectors before (SRV-CONFIG's `sectors` is an
+  opaque mapping, ADR-0039 F1's facet reads reader.yaml): the approved taxonomy of a course is this module's table
+  `course_sectors`; reader.yaml `sectors` and the ingest facet are untouched (a later SRV-KB task may read
+  `course_sectors`). G2's publish writes SRV-LESSON's `published_sha256`, the write path SRV-LESSON leaves to this
+  module.
+decisions:
+  - "Q1 G1 does not block compiling: a course may compile before its taxonomy is approved (the pilot compiles without a G1 screen until WEB-AUTHORING, phase B2). Owner-visible (owner_items 1)."
+  - "Q2 The proposal's model call uses the `draft` task with its own admission-reserve limit `bounds.sectors_cap_usd`, spent on a ledger run of its own (run_id = the proposal id, lesson null, line compile); its reserve is FR-AGENT-9's worst case, computed, never a guessed figure. The $1.00 limit bounds admission reserve; a completed call's actual settled cost may exceed it under FR-AGENT-9 and is reported from the ledger on the proposal (defers: a measurement)."
+  - "Q3 G2 waits by data, not by a new run state: a finished run gets `g2_state` (FR-PIPELINE-36) beside FR-PIPELINE-6's state; the run states are unchanged."
+  - "Q4 Learner visibility: `lessons.published_sha256` is the learner-visible revision pointer of SRV-LESSON's data model. Today no learner can open a course (FR-LESSON-11, ADR-0045) and the reads return the current revision; serving `published_sha256` to learners is SRV-LESSON's and WEB-SESSION's (phase B1), stated, not done here."
+  - "Q5 Event seam: `reader.pipeline.signals` holds one no-op function, `gate_waiting(conn, owner_id, gate, object_id)`, called inside the transaction that makes a G1 proposal `proposed` and the one that finishes a run with `publishable` true, and `published(conn, owner_id, lesson_id, sha256)` in the publish transaction. Phase B4 replaces their bodies with outbox emits (same transaction); nothing else changes then."
+paired:
+  - "tests/pipeline/test_cancel_db.py::test_run_history (FR-PIPELINE-21's history row key set): each row gains `g2_state` (FR-PIPELINE-36, the revised FR-PIPELINE-21 body); the test's expected key set adds it."
+  - "tests/pipeline/test_migration_converge_db.py (the FR-PIPELINE-20 revision's pipeline_0005 convergence test): its rewind to `pipeline_0004` also drops `course_sectors`, its trigger function and `sector_proposals` (pipeline_0007, FR-PIPELINE-34..41), and moves the version of both later heads (`pipeline_0006`, `pipeline_0007`) back; without it `at_heads` stays true after the rewind."
+  - "OPS-DEPLOY FR-DEPLOY-12 (and server/tests/deploy/test_example_config.py): the example's compile task budgets follow SRV-PIPELINE D6, each equal to the $8 run cap (draft 8.0, fact_check 8.0, review 8.0, judge.find 8.0); replace the old draft 4.0/fact_check 2.0/review 4.0 values and the two-worst-case-calls comment. FR-PIPELINE-13's arithmetic is the source (draft carries five calls, $7.85 at L02). The paired config test asserts all four values. Owner item 2 of graded_revision is closed by it."
+  - "SRV-AUTH: none (ROUTERS already holds reader.pipeline.routes). SRV-EVENTS: KIND_MODULES already holds reader.pipeline.jobs; the new kind is declared there."
+  - "SRV-LESSON: none (the column and its FK exist; the write path is the one it leaves here)."
+  - "SRV-OBS: `reader.obs.attributes.SPEC_CODES` gains the eight new `errors` codes if its catalogue test (test_allowlist.py, which reads SRV-PIPELINE `errors`) requires it; a one-line paired note in SRV-OBS's header carries it (H2)."
+owner_items:
+  - "1. G1 does not stop a compile: until the review screen exists (WEB-AUTHORING), you approve a course's sector taxonomy through the route; lessons compile either way."
+  - "2. The sector proposal's cost is unmeasured; admission requires its exact worst-case reserve from bounded system and serialized lesson prompts to fit within $1.00 using FR-AGENT-9. A completed call can settle above that reserve limit; its ledger cost is reported."
+  - "3. Publishing is yours alone and has no override: only a run whose G2 report is publishable and whose final revision is still the lesson's current one can be published."
+
+# ---- B4 wiring (V/wiring, 2026-12-08): PROPOSED, not approved. Emits of the compile pipeline. Every emit is appended
+# in the transaction of the state change it reports (SRV-EVENTS FR-EVENTS-42, INV-EVENTS-10). Event kinds: SRV-EVENTS
+# FR-EVENTS-50 (`reader.pipeline.events`). Gate kinds are delivered by SRV-NOTIFY (FR-NOTIFY-10, -18, -19).
+# Green note 2026-12-08 (V/wiring), lint only: tests/pipeline/test_events_db.py (one with statement, pytest.raises
+# with match) was reformatted for ruff; no oracle changed.
+wiring_revision:
+  task: V/wiring (B4)
+  status: approved
+  approved_by: agent
+  approved_at: 2026-12-08
+  promotion: "Promoted 2026-12-08 on V/wiring: FR-PIPELINE-43..45 added to requirements; FR-PIPELINE-34 and FR-PIPELINE-36 edited in place (the seam is awaited; the G2 call is guarded). Agent-approved; the top-level approved_by stays owner."
+  review: "deep-reviewer (Opus) 4 rounds, round 4 approve. Round 1: changes, 7 blocking; all applied in 5123ab6a. Round 2: changes, 2 blocking (in SRV-HABIT); non-blocking here applied in 3e05d657 (an emit failure rolls back the gated write)"
+  revised_ids: [FR-PIPELINE-34, FR-PIPELINE-36]
+  requirements:
+    - id: FR-PIPELINE-43
+      text: >-
+        **Stage progress.** Each step that writes a `compile_steps` row (a `pipeline.stage` or `pipeline.verify` step
+        of the run's order) appends `pipeline.stage_done` {run_id, lesson_id, step, stage} for the run's owner in the
+        same transaction that writes that row, so the event commits with the step or not at all (the run's job
+        transaction, SRV-EVENTS FR-EVENTS-4). `stage` is the stages.yaml name of the step. A replayed step (its row
+        already present), a refused step and a cancelled run append nothing. `notify` is false: the event feeds the
+        SSE stream (SRV-EVENTS FR-EVENTS-44) only. A run that ends `stage_failed` appends nothing here: that status
+        is derived from `job_keys` (FR-PIPELINE-11) and no handler writes it; the web learns it by polling the run's
+        status while the run is not finished (on every SSE event, on every reconnect and every 15–30 s; WEB track B2's
+        contract), so no event kind exists for it in v1.
+      tests_planned:
+        - "server/tests/pipeline/test_events_db.py [db]: a converged run appends one pipeline.stage_done per completed step, in step order, with run_id, lesson_id, step and stage; a step whose job raises after its row write leaves no event and no row; a replayed step appends nothing; the event row and the step row commit together (a second connection sees neither before the commit)"
+    - id: FR-PIPELINE-44
+      text: >-
+        **The gate seam's body.** Q5's seam stays the only emit point of the gates: `reader.pipeline.signals`
+        `gate_waiting(conn, owner_id, gate, object_id)` keeps its arguments and becomes a coroutine, awaited at its
+        two call sites (sectors.py `_store`, steps.py `_finish`); its body is the emit. It reads the event's remaining
+        ids on `conn` (so the call sites pass nothing new): for gate `"g1"`, `object_id` is the proposal id and the
+        body reads the proposal's `course_id` (`sector_proposals`); for gate `"g2"`, `object_id` is the run id and the
+        body reads the run's `lesson_id` and that lesson's `course_id` (`compile_runs` joined to `lessons`). It then
+        appends `pipeline.g1_waiting` {course_id, proposal_id} or `pipeline.g2_waiting` {course_id, lesson_id, run_id}
+        for `owner_id` (SRV-EVENTS FR-EVENTS-42) and calls SRV-NOTIFY `fanout(conn, event_id=…)` on it in the same
+        transaction (FR-NOTIFY-10). It never calls `dispatch` (a job handler's rows are relayed by the pump,
+        FR-NOTIFY-11 b). Any other `gate` value raises `ValueError`. `notify` is true for both kinds. The emit is part
+        of the gated transaction: a failure in it (a database error, an `EventError`) rolls back the proposal's move to
+        `proposed` or the findings step's report with it, so the job's retry may repeat its model call (and its
+        spend); a G1 or G2 state is never committed without its event.
+        **G1.** The call site is unchanged (FR-PIPELINE-34, sectors.py `_store`): it calls the seam only when
+        `store_drafting` moved the proposal from `drafting` to `proposed` (one row changed), in that transaction. A
+        proposal that is withdrawn, replaced or decided, and a run that fails or is superseded before `proposed`,
+        appends nothing. **`published`** stays a no-op (`signals.published` keeps its body `return None` and its
+        synchronous call in the publish transaction): no event is emitted for a publish, because the publish answer
+        already re-reads the lesson and the web needs no wake-up for it.
+      tests_planned:
+        - "server/tests/pipeline/test_events_db.py [db]: a sectors run that reaches proposed appends one pipeline.g1_waiting {course_id, proposal_id} for the owner and one notify delivery row per linked channel (fake Bot API); a sectors run that fails or is refused before proposed appends none; a proposal replaced during the call (store_drafting changes no row) appends none; a withdrawn proposal's rerun does not append a second event for the same proposal; a publish appends no event; gate_waiting with an unknown gate raises ValueError"
+    - id: FR-PIPELINE-45
+      text: >-
+        **G2 waiting.** The G2 emit is the seam's body (FR-PIPELINE-44) with gate `"g2"`, called only from the
+        findings step's `_finish` (FR-PIPELINE-8, -36 as revised) and only when both hold: the report it writes
+        is publishable (`report["publishable"]` true), and its guarded `UPDATE compile_runs … WHERE id = :r AND
+        cancelled_at IS NULL` matched the row (the statement gains `RETURNING id` and the call follows only when a row
+        came back). So a run whose report is not publishable (`open_findings`, a failing check), a budget-refused run
+        (steps.py's refusal path writes `g2 = {"publishable": false, …}` on its own connection and never calls the
+        seam) and a run cancelled while its findings step ran append nothing. The write and the event commit in the
+        findings job's run transaction: a failed attempt rolls both back, and a committed run's key ends `succeeded`
+        and is not run again (SRV-EVENTS FR-EVENTS-4), so one run appends at most one
+        `pipeline.g2_waiting` (INV-NOTIFY-1 keeps one delivery per event and channel).
+      tests_planned:
+        - "server/tests/pipeline/test_events_db.py [db]: a converged publishable run appends exactly one pipeline.g2_waiting {course_id, lesson_id, run_id} with its delivery rows in the findings step's transaction; an open_findings run (publishable false) appends none; a budget-refused run appends none; a run cancelled during its findings step (cancelled_at set before _finish's UPDATE) appends none and writes no report; a rolled-back findings transaction appends none; status reads append nothing"
+  proposed_revisions:
+    - id: FR-PIPELINE-36
+      text: >-
+        As approved, except the sentence on the signal: the findings step that writes a publishable G2 report
+        awaits `signals.gate_waiting(conn, owner, "g2", run_id)` in its transaction only when its guarded UPDATE
+        (`… AND cancelled_at IS NULL RETURNING id`) matched the run's row (FR-PIPELINE-45); a cancelled run's
+        findings step neither writes the report nor signals.
+      tests_planned:
+        - "change test_gates_db.py [db]: the monkeypatched gate_waiting stand-ins become async functions (the seam is awaited); gate_waiting called once for the publishable run, not for an open_findings run, and not for a run cancelled before _finish's UPDATE; the publish case keeps its synchronous published stand-in"
+    - id: FR-PIPELINE-34
+      text: >-
+        As approved, except `signals.gate_waiting(conn, owner, "g1", proposal_id)` is awaited (the seam is a
+        coroutine, FR-PIPELINE-44); when it is called is unchanged.
+      tests_planned:
+        - "change test_gates_db.py [db]: test_proposal_is_proposed_by_the_job_and_signals_once and the other G1 cases patch gate_waiting with an async stand-in"
+
+# Green note 2026-12-08 (code review round 1, WEB-AUTHORING B2): test_sectors_read_lists_the_membership_in_ordinal_order
+# (FR-PIPELINE-35) reverses the lessons' ordinals (1000 - ordinal) before its first read and compares the GET against a
+# literal reversal of the insertion order, not against the same ORDER BY it tests. test_foreign_deleted_and_archived_courses
+# (FR-PIPELINE-35, -36) now asserts the status code 409 with each archived-course answer, next to its error code.

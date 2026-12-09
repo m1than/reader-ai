@@ -1,6 +1,7 @@
 // Live browser checks of the slice (stage 1 plus V.WEB-min, V.SRV-LESSON-min, V.KERNEL-min) against the running stack.
-// Covers, by spec item: SRV-AUTH FR-AUTH-4..8, FR-AUTH-12, INV-AUTH-3; WEB-UI FR-UI-5/6, INV-UI-4; WEB-NOTEBOOK
-// FR-NOTEBOOK-1..7; WEB-RENDER FR-RENDER-2..6, INV-RENDER-2; SRV-KERNEL FR-KERNEL-7/10; OPS-SANDBOX INV-SANDBOX-1/2/3.
+// Covers, by spec item: SRV-AUTH FR-AUTH-4..8, FR-AUTH-12, FR-AUTH-50, INV-AUTH-3; WEB-UI FR-UI-5/6, INV-UI-4;
+// WEB-NOTEBOOK FR-NOTEBOOK-1..7; WEB-RENDER FR-RENDER-2..6, INV-RENDER-2; SRV-KERNEL FR-KERNEL-7/10; OPS-SANDBOX
+// INV-SANDBOX-1/2/3; OPS-DEPLOY FR-DEPLOY-4 (the caller-port and postgres probes).
 // Outside the spec gate (e2e/live): these are evidence for the live checks, not a module's Red tests.
 //
 // One serial session: register (no trace), then everything else under a context trace written at the end.
@@ -48,7 +49,12 @@ const CELL_RESET_N = 3; // the index's cell.reset budget: n ≥ 3
 // The visited path → the index's page template (spec/fixtures/OPS-DOD/operations.yaml `pages`).
 const PAGE_TEMPLATES: readonly (readonly [RegExp, string])[] = [
   [/^\/$/, '/'],
+  [/^\/lessons$/, '/lessons'],
   [/^\/lessons\/[^/]+$/, '/lessons/{lesson_id}'],
+  [/^\/progress$/, '/progress'],
+  [/^\/habit$/, '/habit'],
+  [/^\/recall$/, '/recall'],
+  [/^\/review\/[0-9a-f]{64}$/, '/review/{route_id}'],
 ];
 const pageTemplate = (url: string): string => {
   const path = new URL(url).pathname;
@@ -231,12 +237,21 @@ test('sign out, then sign in through the real page with the same passkey', async
 });
 
 test('lesson list shows the fixture lesson', async () => {
-  await page.goto('/');
+  await page.goto('/lessons');
   await expect(page.getByRole('heading', { name: LESSON.course })).toBeVisible();
   // The design pass's Continue block links a published lesson a second time (WEB-UI FR-UI-6).
   await expect(page.getByRole('link', { name: LESSON.title }).first()).toBeVisible();
   await shot('02-lesson-list');
   await scan('list');
+});
+
+// WEB-UI session_revision (FR-UI-11, the axe evidence of the DoD index's session rows): the home and the session pages.
+test('session pages load and pass the axe scan (WEB-SESSION home, progress, habit, recall)', async () => {
+  for (const [path, name] of [['/', 'home'], ['/progress', 'progress'], ['/habit', 'habit'], ['/recall', 'recall']] as const) {
+    await page.goto(path);
+    await expect(page.locator('main#content')).toBeVisible();
+    await scan(name);
+  }
 });
 
 test('lesson renders: markdown, references, open finding', async () => {
@@ -276,6 +291,24 @@ test('cell runs: print(1) outputs 1', async () => {
   await state('done', 90_000); // first run includes the first-use kernel reset (SRV-KERNEL FR-KERNEL-9)
   await expect(outputs()).toContainText('1');
   await shot('04-cell-output');
+});
+
+// SRV-AUTH FR-AUTH-50 (roadmap stage 4: `/api/health` reports `.kernel == "ok"`): after the first run the learner's
+// kernel is served; without the session cookie the same route says only the status.
+test('/api/health reports the learner’s kernel ok', async ({ playwright }) => {
+  stackOnly();
+  const res = await page.request.get('/api/health');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['cache-control']).toBe('no-store');
+  expect(await res.json()).toEqual({ status: 'ok', kernel: 'ok' });
+  const anonymous = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL, ignoreHTTPSErrors: true });
+  try {
+    const bare = await anonymous.get('/api/health');
+    expect(bare.status()).toBe(200);
+    expect(await bare.json()).toEqual({ status: 'ok' });
+  } finally {
+    await anonymous.dispose();
+  }
 });
 
 test('cell.run latency: 30 print(1) runs on the warm kernel, execute_request to first stream', async () => {
@@ -353,6 +386,7 @@ test('sandbox: no egress, no secrets, no tokens in the environment', async () =>
       '        return type(e).__name__\n' +
       'print("egress-1.1.1.1", probe("1.1.1.1", 443))\n' +
       'print("api-8000", probe("api", 8000))\n' +
+      'print("postgres-5432", probe("postgres", 5432))\n' +
       'print("secrets-dir", os.path.exists("/run/secrets"))\n' +
       'bad = [k for k in os.environ if any(w in k.upper() for w in ("TOKEN", "SECRET", "PASSWORD", "KEY"))]\n' +
       'print("env-suspects", sorted(bad))',
@@ -361,8 +395,88 @@ test('sandbox: no egress, no secrets, no tokens in the environment', async () =>
   const text = (await outputs().innerText()).replace(/\s+/g, ' ');
   expect(text).not.toMatch(/egress-1\.1\.1\.1 open/);
   expect(text).not.toMatch(/api-8000 open/);
+  expect(text).toMatch(/postgres-5432 \w+/);
+  expect(text).not.toMatch(/postgres-5432 open/);
   expect(text).toContain('secrets-dir False');
   expect(text).toContain('env-suspects []');
+});
+
+// OPS-DEPLOY FR-DEPLOY-4 (roadmap stage 4): a lab cannot connect to any TCP port of its kernel's declared caller (api;
+// the worker is the caller of kernel-verify and kernel-agent only, so from a learner's kernel it must not resolve)
+// nor of postgres. Every port 1–65535 of every address each name resolves to, 512 connects at a time with a 0.5 s
+// timeout, under one 50 s deadline: the relay interrupts any execution at 60 s (SRV-KERNEL FR-KERNEL-10), so a scan
+// that runs out of time reports fewer attempts than ports and fails here instead of passing. A positive control first:
+// the same scanner must find a listener the cell opens on its own loopback. Under the Docker runtime the kernel has a
+// resolver (Docker's embedded DNS), so `api` must resolve; a kernel with no nameserver at all (runtime B, ADR-0042,
+// `--no-dns`) may leave it unresolved, and B's reach is OPS-SANDBOX INV-SANDBOX-1 [vm]'s. Names, counts and port
+// numbers only.
+test('sandbox: no port of the kernel’s declared caller or postgres is reachable', async () => {
+  stackOnly();
+  test.setTimeout(3 * 60_000);
+  await runCode(
+    'import asyncio, socket, time\n' +
+      'deadline = time.monotonic() + 50\n' +
+      'async def scan(addrs, ports, width=512, timeout=0.5):\n' +
+      '    todo, found, tried = iter([(a, p) for a in addrs for p in ports]), [], [0]\n' +
+      '    async def worker():\n' +
+      '        for a, p in todo:\n' +
+      '            if time.monotonic() > deadline:\n' +
+      '                return\n' +
+      '            tried[0] += 1\n' +
+      '            try:\n' +
+      '                _, w = await asyncio.wait_for(asyncio.open_connection(a, p), timeout)\n' +
+      '                w.close(); found.append(p)\n' +
+      '            except Exception:\n' +
+      '                pass\n' +
+      '    await asyncio.gather(*(worker() for _ in range(width)))\n' +
+      '    return tried[0], sorted(found)\n' +
+      'def resolve(host):\n' +
+      '    try:\n' +
+      '        return sorted({ai[4][0] for ai in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})\n' +
+      '    except socket.gaierror:\n' +
+      '        return None\n' +
+      'def nameservers():\n' +
+      '    try:\n' +
+      '        with open("/etc/resolv.conf") as f:\n' +
+      '            return sum(1 for line in f if line.split()[:1] == ["nameserver"])\n' +
+      '    except OSError:\n' +
+      '        return 0\n' +
+      't0 = time.monotonic()\n' +
+      'server = await asyncio.start_server(lambda r, w: w.close(), "127.0.0.1", 0)\n' +
+      'port = server.sockets[0].getsockname()[1]\n' +
+      'window = range(max(1, port - 100), min(65536, port + 101))\n' +
+      'tried, found = await scan(["127.0.0.1"], window)\n' +
+      'server.close()\n' +
+      'print("control", "found" if port in found else "missed", f"tried={tried}/{len(window)}")\n' +
+      'print("nameservers", nameservers())\n' +
+      'for host in ("api", "worker", "postgres"):\n' +
+      '    addrs = resolve(host)\n' +
+      '    if addrs is None:\n' +
+      '        print(f"scan-{host} unresolved")\n' +
+      '        continue\n' +
+      '    tried, found = await scan(addrs, range(1, 65536))\n' +
+      '    print(f"scan-{host} tried={tried}/{65535 * len(addrs)} open={found}")\n' +
+      'print("elapsed", round(time.monotonic() - t0, 1))',
+  );
+  await state('done', 70_000);
+  const text = (await outputs().innerText()).replace(/\s+/g, ' ');
+  const control = /control (found|missed) tried=(\d+)\/(\d+)/.exec(text);
+  expect(control?.[1], 'the scanner finds a listener on its own loopback').toBe('found');
+  expect(control?.[2]).toBe(control?.[3]);
+  const servers = Number(/nameservers (\d+)/.exec(text)?.[1] ?? 'NaN');
+  expect(Number.isInteger(servers)).toBe(true);
+  const scans = new Map([...text.matchAll(/scan-(\w+) (unresolved|tried=(\d+)\/(\d+) open=\[([^\]]*)\])/g)].map((m) => [m[1], m]));
+  expect([...scans.keys()].sort()).toEqual(['api', 'postgres', 'worker']);
+  for (const [host, m] of scans) {
+    if (m[2] === 'unresolved') continue;
+    expect(m[3], `${host}: every port of every address attempted before the deadline`).toBe(m[4]);
+    expect(Number(m[4])).toBeGreaterThanOrEqual(65535);
+    expect(m[5], `${host}: no open port`).toBe('');
+  }
+  // With a resolver (Docker), the caller must resolve, so the scan above ran; without one (runtime B) it cannot.
+  if (servers > 0) expect(scans.get('api')?.[2]).not.toBe('unresolved');
+  expect(scans.get('worker')?.[2]).toBe('unresolved');
+  console.log(`caller-port scan: ${/elapsed ([\d.]+)/.exec(text)?.[1] ?? '?'} s, nameservers ${servers}`);
 });
 
 test('reset with confirmation, then the cell runs again', async () => {

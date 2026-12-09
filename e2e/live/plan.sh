@@ -34,6 +34,7 @@ done
 
 section "plan (SRV-PLAN, WEB-PLAN)"
 check "api answers /api/healthz" curl -fsSk "$READER_URL/api/healthz"
+check "web's npm dependencies installed" node_modules "$ROOT/web"   # plan_shots.mjs resolves Playwright, axe there
 rc=0
 (cd "$ROOT" && uv run --project server python e2e/live/lib/plan_live.py --project "$PROJECT" --url "$READER_URL" \
   --out "$OUT" ${SHOTS:+--shots "$SHOTS"}) >"$OUT/plan.txt" 2>&1 || rc=$?

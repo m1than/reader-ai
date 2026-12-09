@@ -2,7 +2,7 @@
 # Every value is an initial policy value (ADR-0039 A5), chosen and unmeasured unless its comment says otherwise.
 # A change of any value or template is a new rules_version.
 
-rules_version: 1
+rules_version: 2
 
 day_zone: Asia/Dubai          # the owner, 2026-12-04 (ADR-0043 open question 3, confirm round 3)
 default_language: ru          # chosen: the pilot material is Russian; notebook `language` overrides it
@@ -16,7 +16,7 @@ gap_attempts: 10              # chosen; Beck & Gong 2013 wheel-spinning (ADR-004
 counted:                      # ADR-0041 Decision 3, "What counts"
   kind: answer
   cell_kind: check
-  answer_types: [choice, number, exact]
+  answer_types: [choice, number, exact, graph]   # ADR-0047 D3: a graph answer on a check item counts
   outcomes: [correct, wrong]
   attempt: 1
   day_rule_for_served_as: [recheck, dispute]   # ADR-0041: the 1-day rule names re-checks and the dispute item
@@ -45,6 +45,10 @@ review:
   max_items: 10               # chosen (ADR-0041)
   minutes_per_item: 1         # chosen (ADR-0041)
   no_free_days: 2             # chosen (ADR-0041): no free minute on 2 consecutive study days -> optional
+  minutes_by_type: {graph: 3} # chosen (ADR-0047 D4): a graph item weighs 3 minutes, every other type minutes_per_item
+
+# Diagram roles per concept state (ADR-0047 D5, chosen there): the role a diagram takes for a concept in that state.
+diagram_roles: {new: worked, learning: completion, gap: draw, mastered: none, disputed: worked}
 
 # The transition table (ADR-0041 Decision 3). `new` behaves as `learning` (alias). Operations, applied in order:
 #   streak_inc, streak_zero, error_inc, error_zero, error_set_1, attempts_set_1,

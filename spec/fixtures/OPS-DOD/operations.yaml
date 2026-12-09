@@ -341,15 +341,17 @@ operations:
 
   - id: search.find
     title: Find and open cards of the owner's materials (owner channel)
-    surface: [api]
-    specs: [SRV-SEARCH]
+    surface: [web, api]
+    specs: [SRV-SEARCH, WEB-KB]
     routes: ["POST /api/find", "POST /api/open"]
     gate: tracked
     criteria:
       functional: { items: [FR-SEARCH-22, FR-SEARCH-31, FR-SEARCH-8, FR-SEARCH-20, INV-SEARCH-9] }
       security: { items: [INV-SEARCH-1, INV-SEARCH-12, INV-SEARCH-13] }
       privacy: { items: [INV-SEARCH-14, FR-SEARCH-33] }
-      a11y: { na: "no web find surface in the slice (api for the owner, the tutor and the pipeline)" }
+      a11y:
+        items: [FR-KBUI-13]
+        pages: ["/knowledge/findings/{finding_id}"]
       latency: { missing: "NFR-SEARCH-7 (find p95 ≤ 2,500 ms on the live stack) is a paid bench, still proposed" }
       cost: { missing: "per request capped by owner_judge_run_cap_usd (FR-SEARCH-28); no daily judge budget for the mcp line until SRV-MCP (kl_open_points 5)" }
       observability: { items: [FR-SEARCH-33] }
@@ -367,7 +369,7 @@ operations:
         live: ["browser: lesson list shows the fixture lesson"]
       security: { items: [INV-LESSON-4, FR-LESSON-12] }
       privacy: { items: [INV-LESSON-24] }
-      a11y: { items: [INV-UI-1], pages: ["/"] }
+      a11y: { items: [INV-UI-1], pages: ["/lessons"] }
       latency: { missing: "no sourced budget (NFR-UI-1 bounds bundle bytes, not time)" }
       cost: { na: no provider call }
       observability: { items: [FR-LESSON-35] }
@@ -376,7 +378,9 @@ operations:
   - id: lesson.open
     title: Open a lesson and read it (markdown, math, code, citations, open findings)
     surface: [web]
-    specs: [SRV-LESSON, WEB-NOTEBOOK, WEB-RENDER, WEB-UI]
+    # WEB-DIAGRAM (2026-12-06, V.web-diagram): lesson diagrams render in this operation once WEB-NOTEBOOK's diagram
+    # slot lands (ADR-0047 Rework row 6); its items join the cells then.
+    specs: [SRV-LESSON, WEB-NOTEBOOK, WEB-RENDER, WEB-UI, WEB-DIAGRAM]
     routes: ["GET /api/lessons/{lesson_id}", "GET /api/lessons/{lesson_id}/revisions/{sha256}"]
     gate: tracked
     criteria:
@@ -396,18 +400,19 @@ operations:
   - id: cell.run
     title: Run a lab cell
     surface: [web]
-    specs: [SRV-KERNEL, OPS-SANDBOX, WEB-NOTEBOOK]
+    specs: [SRV-KERNEL, OPS-SANDBOX, WEB-NOTEBOOK, SRV-AUTH]
     routes: ["POST /api/kernel/sessions", "GET /api/kernel/sessions", "DELETE /api/kernel/sessions/{session_id}",
-             "WS /api/kernel/sessions/{session_id}/channels"]
+             "WS /api/kernel/sessions/{session_id}/channels", "GET /api/health"]
     gate: tracked
     criteria:
       functional:
-        items: [FR-KERNEL-2, FR-KERNEL-3, FR-KERNEL-7, FR-KERNEL-10, FR-NOTEBOOK-4, FR-NOTEBOOK-5, FR-NOTEBOOK-6, FR-SANDBOX-3, VEC-KERNEL-1]
+        items: [FR-KERNEL-2, FR-KERNEL-3, FR-KERNEL-7, FR-KERNEL-10, FR-NOTEBOOK-4, FR-NOTEBOOK-5, FR-NOTEBOOK-6, FR-SANDBOX-3, VEC-KERNEL-1, FR-AUTH-50]
         live: ["browser: cell runs: print(1) outputs 1", "browser: math and code render in kernel outputs (KaTeX, Shiki)",
-               "browser: an error ends the cell in error"]
+               "browser: an error ends the cell in error", "browser: /api/health reports the learner’s kernel ok"]
       security:
         items: [INV-KERNEL-1, INV-KERNEL-2, INV-KERNEL-3, INV-KERNEL-4, INV-SANDBOX-1, INV-SANDBOX-3, INV-SANDBOX-4, FR-KERNEL-8, FR-KERNEL-12]
         live: ["browser: sandbox: no egress, no secrets, no tokens in the environment",
+               "browser: sandbox: no port of the kernel’s declared caller or postgres is reachable",
                "browser: HTML and SVG outputs are shown as text, never parsed"]
       privacy: { items: [INV-KERNEL-6, INV-SANDBOX-2] }
       a11y: { pages: ["/lessons/{lesson_id}"] }
@@ -1046,6 +1051,108 @@ operations:
       observability: { items: [FR-KB-12] }
       recovery: { items: [FR-KB-8, FR-KB-9, FR-KB-10, INV-KB-5] }
 
+  # SRV-KB revision 2 (S7.SRV-KB, 2026-12-07): sectors, findings, links, the review queue, the book turned around.
+  # WEB-KB revision B3 promoted 2026-12-08 (its cells below are its items; items are only added, `missing` narrowed;
+  # no waiver, no not_user_facing entry). The live axe.json evidence for these pages is WEB-KB's defers.
+  - id: kb.browse
+    title: Browse one's knowledge base — the sector map, a sector, a finding, the book turned around
+    surface: [web, api]
+    specs: [SRV-KB, WEB-KB]
+    routes: ["GET /api/kb/sectors", "GET /api/kb/sector", "GET /api/kb/findings/{finding_id}", "GET /api/kb/turned"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-KB-17, FR-KB-18, FR-KB-19, FR-KB-22, VEC-KB-2, FR-KBUI-5, FR-KBUI-6, FR-KBUI-7, FR-KBUI-9,
+                FR-KBUI-11, FR-KBUI-12, FR-KBUI-14, VEC-KBUI-2]
+        missing: "no live run yet (WEB-KB's screens and stage 7's live check, plan tracks B3 and B5)"
+      security: { items: [FR-KB-22, INV-KB-6, INV-KBUI-3, INV-KBUI-5] }
+      privacy: { items: [FR-KB-22, INV-KB-7, INV-KBUI-4] }
+      a11y:
+        items: [FR-KBUI-13]
+        pages: ["/knowledge", "/knowledge/sectors/{sector_id}", "/knowledge/findings/{finding_id}", "/knowledge/book",
+                "/knowledge/book/{material}"]
+        missing: "live axe.json evidence for these pages follows (WEB-KB defers it, as for /concepts)"
+      latency: { missing: "no sourced budget; the read cost of liveness is to be recorded (SRV-KB defers_r2)" }
+      cost: { na: no provider call }
+      observability: { missing: "reads log nothing in this revision; the writes' log lines are kb.write's and kb.review's" }
+      recovery: { items: [FR-KB-17, INV-KB-9] }
+
+  - id: kb.write
+    title: Add a sector, write a finding with citations, link findings or sectors
+    surface: [api]
+    specs: [SRV-KB]
+    routes: ["POST /api/kb/sectors", "POST /api/kb/findings", "POST /api/kb/links"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-KB-13, FR-KB-14, FR-KB-16, FR-KB-21, FR-KB-22]
+        missing: "no live run yet (stage 7's live check, plan track B5)"
+      security: { items: [FR-KB-14, FR-KB-22, INV-KB-6, INV-KB-8] }
+      privacy: { items: [FR-KB-22] }
+      a11y: { missing: "no page: WEB-KB revision_b3 adds no write control (plan track B3)" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-KB-22] }
+      recovery: { items: [FR-KB-13, FR-KB-14, FR-KB-16, INV-KB-8] }
+
+  - id: kb.review
+    title: Review proposed findings — accept or reject; see orphaned findings
+    surface: [web, api]
+    specs: [SRV-KB, WEB-KB]
+    routes: ["GET /api/kb/review", "POST /api/kb/findings/{finding_id}/accept",
+             "POST /api/kb/findings/{finding_id}/reject"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-KB-15, FR-KB-17, FR-KB-22, FR-KBUI-8, FR-KBUI-11, FR-KBUI-12]
+        missing: "no live run yet (stage 7's live check, plan track B5)"
+      security: { items: [FR-KB-15, FR-KB-22, INV-KB-6, INV-KBUI-3, INV-KBUI-5] }
+      privacy: { items: [FR-KB-22, INV-KB-7, INV-KBUI-4] }
+      a11y:
+        items: [FR-KBUI-13]
+        pages: ["/knowledge/review"]
+        missing: "live axe.json evidence for this page follows (WEB-KB defers it, as for /concepts)"
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-KB-22] }
+      recovery: { items: [FR-KB-15, INV-KB-8] }
+
+  # SRV-MCP (S7.SRV-MCP, 2026-12-07): personal access tokens and the brain/v1 tools over /mcp and stdio.
+  - id: mcp.tokens
+    title: Issue, list and revoke personal access tokens for MCP
+    surface: [api]
+    specs: [SRV-MCP]
+    routes: ["POST /api/mcp/tokens", "GET /api/mcp/tokens", "POST /api/mcp/tokens/{token_id}/revoke"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-MCP-1, FR-MCP-3]
+        missing: "no live run yet (stage 7's live check, plan track B5); no screen yet (plan phase B)"
+      security: { items: [FR-MCP-1, FR-MCP-2, FR-MCP-3, INV-MCP-3] }
+      privacy: { items: [FR-MCP-3, INV-MCP-4] }
+      a11y: { missing: "no page yet: the token screen lands with plan phase B" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-MCP-3] }
+      recovery: { items: [FR-MCP-1] }
+
+  - id: mcp.call
+    title: An agent reads and proposes through MCP (brain_map, find, open, propose) over /mcp or stdio
+    surface: [api]
+    specs: [SRV-MCP]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-MCP-4, FR-MCP-5, FR-MCP-6, FR-MCP-7, VEC-MCP-1]
+        missing: "no live run yet: stage 7's MCP live check (claude mcp add, a raw tools/call, stdio; plan track B5)"
+      security: { items: [FR-MCP-2, FR-MCP-4, FR-MCP-6, INV-MCP-2, INV-MCP-3] }
+      privacy: { items: [INV-MCP-1, INV-MCP-4, INV-MCP-5] }
+      a11y: { na: no page }
+      latency: { missing: "no sourced budget; MCP find latency is unmeasured (embed unreachable from the mcp service, SRV-MCP defers)" }
+      cost: { na: "no provider call: the mcp channel is never_judge (ADR-0040 stage 3 not run)" }
+      observability: { items: [FR-MCP-8] }
+      recovery: { items: [FR-MCP-4, FR-MCP-7] }
+
   # SRV-GOAL (V.goal-spec, 2026-12-06; ADR-0046 Rework row 1): approved with its Red tests; the routes join these
   # operations with Green (its paired OPS-DOD change, S6.SRV-GOAL), the screens with the row-3 web revision.
   - id: goal.intake
@@ -1091,8 +1198,8 @@ operations:
   # (not specified yet); the stage-6 live check is the coordinator's.
   - id: learner.session
     title: Open a lesson or review session with its re-checks served first, and end it (by the learner or idle)
-    surface: [api]
-    specs: [SRV-LEARNER]
+    surface: [api, web]
+    specs: [SRV-LEARNER, WEB-SESSION]
     routes: ["POST /api/learner/sessions", "POST /api/learner/sessions/{session_id}/end"]
     gate: tracked
     criteria:
@@ -1101,7 +1208,7 @@ operations:
         missing: "no live run yet (e2e/live/stage-6.sh)"
       security: { items: [FR-LEARNER-3, FR-LEARNER-16, FR-LEARNER-24] }
       privacy: { items: [FR-LEARNER-20, FR-LEARNER-24] }
-      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      a11y: { pages: ["/", "/lessons/{lesson_id}"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
@@ -1120,7 +1227,7 @@ operations:
         missing: "no live run yet (e2e/live/stage-6.sh)"
       security: { items: [FR-LEARNER-5, FR-LEARNER-16, INV-LEARNER-6] }
       privacy: { items: [FR-LEARNER-20] }
-      a11y: { na: no web surface yet (WEB-NOTEBOOK's answer cells are not specified) }
+      a11y: { pages: ["/lessons/{lesson_id}", "/review/{route_id}"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
@@ -1128,8 +1235,8 @@ operations:
 
   - id: learner.dispute
     title: Dispute a diagnosis statement or decline a review route
-    surface: [api]
-    specs: [SRV-LEARNER]
+    surface: [api, web]
+    specs: [SRV-LEARNER, WEB-SESSION]
     routes: ["GET /api/learner/diagnoses", "GET /api/learner/routes", "POST /api/learner/events"]
     gate: tracked
     criteria:
@@ -1138,7 +1245,7 @@ operations:
         missing: "no live run yet (e2e/live/stage-6.sh)"
       security: { items: [FR-LEARNER-14, FR-LEARNER-15, FR-LEARNER-16] }
       privacy: { items: [FR-LEARNER-20] }
-      a11y: { na: no web surface yet (WEB-SESSION is not specified) }
+      a11y: { pages: ["/progress"] }
       latency: { missing: "no sourced budget" }
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
@@ -1161,3 +1268,193 @@ operations:
       cost: { na: no provider call }
       observability: { items: [FR-LEARNER-20] }
       recovery: { items: [FR-LEARNER-18, FR-LEARNER-21] }
+
+  - id: course.sector_proposal
+    title: Propose, read and decide the sector taxonomy of a course (G1)
+    surface: [web, api]
+    specs: [SRV-PIPELINE, WEB-AUTHORING]
+    routes:
+      - "POST /api/courses/{course_id}/sectors/proposals"
+      - "GET /api/courses/{course_id}/sectors"
+      - "POST /api/sectors/proposals/{proposal_id}/approve"
+      - "POST /api/sectors/proposals/{proposal_id}/reject"
+    gate: tracked
+    criteria:
+      functional:
+        missing: "SRV-PIPELINE gates revision (FR-PIPELINE-34, -35, -41) is proposed, not yet promoted; no live check (the G1 screen is WEB-AUTHORING's)"
+      security: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-35) is proposed, not yet promoted" }
+      privacy: { items: [INV-PIPELINE-4] }
+      a11y: { missing: "the G1 screen (WEB-AUTHORING FR-AUTHORING-14) has no axe.json pages evidence yet" }
+      latency: { missing: "no sourced budget" }
+      cost:
+        missing: "the sector proposal's cost is unmeasured (FR-PIPELINE-34 and its defers: a measurement)"
+      observability: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-34, -35) is proposed, not yet promoted" }
+      recovery: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-38, -39) is proposed, not yet promoted" }
+
+  - id: lesson.publish
+    title: Publish a waiting G2 run as the lesson's revision (owner only, no override)
+    surface: [web, api]
+    specs: [SRV-PIPELINE, SRV-LESSON, WEB-AUTHORING]
+    routes: ["POST /api/compiles/{run_id}/publish"]
+    gate: tracked
+    criteria:
+      functional:
+        missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36, -40) is proposed, not yet promoted; no live check (the G2 screen is WEB-AUTHORING's)"
+      security: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36) is proposed, not yet promoted" }
+      privacy: { items: [INV-PIPELINE-4] }
+      a11y: { missing: "the G2 screen (WEB-AUTHORING FR-AUTHORING-14) has no axe.json pages evidence yet" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36) is proposed, not yet promoted" }
+      recovery: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-36) is proposed, not yet promoted" }
+
+  - id: lesson.costs
+    title: Read one lesson's compile and sector costs from the ledger
+    surface: [api]
+    specs: [SRV-PIPELINE, SRV-AGENT]
+    routes: ["GET /api/costs"]
+    gate: tracked
+    criteria:
+      functional:
+        missing: "SRV-PIPELINE gates revision (FR-PIPELINE-37, -42) is proposed, not yet promoted; no live check"
+      security: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-37) is proposed, not yet promoted" }
+      privacy: { items: [INV-PIPELINE-4] }
+      a11y: { na: no web surface in this slice (owner route) }
+      latency: { missing: "no sourced budget" }
+      cost: { na: "reads the ledger; no provider call" }
+      observability: { missing: "SRV-PIPELINE gates revision (FR-PIPELINE-37) is proposed, not yet promoted" }
+      recovery: { missing: "a read with no failure path to define; the gates revision (FR-PIPELINE-37) is proposed" }
+
+  # SRV-RECALL (S6.SRV-RECALL, 2026-12-07): FSRS-scheduled recall cards. Ratings are posted through SRV-LEARNER's
+  # learner.answer; the review UI is WEB-SESSION's (phase B1); the stage-6 live check is phase B5's.
+  - id: recall.review
+    title: See today's due recall cards and the next one, see every rated card's due day, and set the course's target retention
+    surface: [api, web]
+    specs: [SRV-RECALL, WEB-SESSION]
+    routes: ["GET /api/recall/due", "GET /api/recall/next", "GET /api/recall/cards", "GET /api/recall/settings",
+             "POST /api/recall/settings", "DELETE /api/recall/settings"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-RECALL-1, FR-RECALL-2, FR-RECALL-3, FR-RECALL-4, FR-RECALL-5, FR-RECALL-6, FR-RECALL-8, FR-RECALL-9,
+                VEC-RECALL-1, VEC-RECALL-2, INV-RECALL-1]
+        missing: "no live run yet (e2e/live/stage-6.sh, phase B5)"
+      security: { items: [FR-RECALL-4, FR-RECALL-5, INV-RECALL-3] }
+      privacy: { items: [FR-RECALL-7, INV-RECALL-3] }
+      a11y: { pages: ["/recall"] }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-RECALL-7] }
+      recovery: { items: [INV-RECALL-2, FR-RECALL-5] }
+
+  # SRV-HABIT (S6.SRV-HABIT, 2026-12-07): an intention is one operation; plan, tracker, metrics and first-action
+  # entries form the second. The calendar and first-action UI are WEB-SESSION's (phase B1); cues are wired in B4.
+  - id: habit.intention
+    title: Set or read my study intention for a course
+    surface: [api, web]
+    specs: [SRV-HABIT, WEB-SESSION]
+    gate: tracked
+    routes: ["GET /api/habit/intention", "POST /api/habit/intention"]
+    criteria:
+      functional: { items: [FR-HABIT-1, FR-HABIT-2, INV-HABIT-3] }
+      security: { items: [FR-HABIT-2, INV-HABIT-3] }
+      privacy: { items: [FR-HABIT-2, FR-HABIT-9] }
+      a11y: { pages: ["/habit"] }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-HABIT-9] }
+      recovery: { items: [FR-HABIT-2] }
+
+  - id: habit.track
+    title: See my study plan, tracker and habit metrics, record my first action, or delete habit data
+    surface: [api, web]
+    specs: [SRV-HABIT, SRV-RECALL, SRV-LEARNER, WEB-SESSION]
+    gate: tracked
+    routes: ["GET /api/habit/plan", "GET /api/habit/tracker", "GET /api/habit/metrics", "POST /api/habit/entries",
+             "DELETE /api/habit/data"]
+    criteria:
+      functional: { items: [FR-HABIT-3, FR-HABIT-4, FR-HABIT-6, FR-HABIT-7, FR-HABIT-8, FR-HABIT-9,
+                            INV-HABIT-1, INV-HABIT-2, INV-HABIT-3, VEC-HABIT-1, VEC-HABIT-2, VEC-HABIT-3] }
+      security: { items: [FR-HABIT-4, FR-HABIT-6, FR-HABIT-7, FR-HABIT-8, FR-HABIT-9, INV-HABIT-3] }
+      privacy: { items: [FR-HABIT-5, FR-HABIT-6, FR-HABIT-9] }
+      a11y: { pages: ["/progress"] }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-HABIT-6, FR-HABIT-9] }
+      recovery: { items: [FR-HABIT-5, FR-HABIT-6, FR-HABIT-8, FR-HABIT-9, INV-HABIT-2] }
+
+  # SRV-EXPORT (S7.SRV-EXPORT, 2026-12-07; plan track A8): approved with its Red tests; the route joins this
+  # operation with Green. The "Download my knowledge" control is WEB-KB's (track B3, FR-KBUI-10, shown by WEB-MANAGE's
+  # FR-MANAGE-12); the live check is stage-7.sh's export part (track B5). The import command (`python -m reader.export
+  # import`) is not in reader.cli's registry.
+  - id: export.download
+    title: Download all my own data as the open archive (zip with a sha256 manifest) and re-import it elsewhere
+    surface: [web, api]
+    specs: [SRV-EXPORT, WEB-KB, WEB-MANAGE]
+    routes: ["GET /api/export"]
+    gate: tracked
+    criteria:
+      functional:
+        items: [FR-EXPORT-1, FR-EXPORT-3, FR-EXPORT-4, FR-EXPORT-5, FR-EXPORT-6, FR-EXPORT-12, FR-EXPORT-13, INV-EXPORT-4]
+        missing: "no live run yet (e2e/live/stage-7.sh, export part)"
+      security: { items: [FR-EXPORT-2, FR-EXPORT-7, INV-EXPORT-1, INV-EXPORT-3] }
+      privacy: { items: [FR-EXPORT-14, INV-EXPORT-1, INV-EXPORT-2] }
+      a11y:
+        items: [FR-KBUI-10, FR-KBUI-13]
+        pages: ["/settings"]
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { items: [FR-EXPORT-14] }
+      recovery: { items: [FR-EXPORT-3, FR-EXPORT-7, FR-EXPORT-12] }
+
+  # Added 2026-12-08 (SRV-NOTIFY, SRV-EVENTS event half): the settings page's test notification and the live event stream.
+  - id: notify.test
+    title: Send myself a test notification on my linked channel
+    surface: [web]
+    specs: [SRV-NOTIFY, SRV-EVENTS]
+    routes: ["POST /api/notifications/test"]
+    gate: tracked
+    criteria:
+      functional: { items: [FR-NOTIFY-12], missing: "no live run yet (the stage-2 Telegram step)" }
+      security: { missing: "no security item traced to the test notification yet" }
+      privacy: { missing: "no privacy item traced to the test notification yet" }
+      a11y: { missing: "the settings page is WEB-NOTIFY's, not yet specified" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { missing: "no observability item traced to the test notification yet" }
+      recovery: { items: [FR-NOTIFY-11], missing: "retry and exhaustion are traced by the pump tests only" }
+
+  # Added 2026-12-08 (SRV-NOTIFY paired OPS-DOD change): reading the notification settings, linking and unlinking
+  # a chat, and the preferences. The test notification is notify.test above.
+  - id: notify.channels
+    title: See, link, unlink and set my notification channels, quiet hours and event filter
+    surface: [web]
+    specs: [SRV-NOTIFY]
+    routes: ["GET /api/notifications", "POST /api/notifications/{channel}/link",
+             "DELETE /api/notifications/{channel}", "PUT /api/notifications/prefs"]
+    gate: tracked
+    criteria:
+      functional: { items: [FR-NOTIFY-5, FR-NOTIFY-7, FR-NOTIFY-8, FR-NOTIFY-13], missing: "no live run yet (the stage-2 Telegram step)" }
+      security: { missing: "no security item traced to the channel routes yet" }
+      privacy: { items: [FR-NOTIFY-15], missing: "the chat id and the link token are kept out of the settings body by tests only" }
+      a11y: { missing: "the settings page is WEB-NOTIFY's, not yet specified" }
+      latency: { missing: "no sourced budget" }
+      cost: { na: no provider call }
+      observability: { missing: "no observability item traced to the channel routes yet" }
+      recovery: { missing: "the link-expiry and unlink paths are traced by the database tests, not yet by a live run" }
+
+  - id: events.stream
+    title: Receive my events live over the event stream
+    surface: [web]
+    specs: [SRV-EVENTS]
+    routes: ["GET /api/events", "POST /api/dev/ping", "POST /api/dev/sleep", "GET /api/dev/sleep/{nonce}"]
+    gate: tracked
+    criteria:
+      functional: { items: [FR-EVENTS-44, FR-EVENTS-43], missing: "no live run yet (the stage-2 live check)" }
+      security: { items: [FR-EVENTS-44], missing: "no security item of its own yet" }
+      privacy: { items: [FR-EVENTS-44], missing: "no privacy item of its own yet" }
+      a11y: { missing: "the live update is consumed by the settings page, not yet specified" }
+      latency: { missing: "NFR-EVENTS-1 is measured by its own spike, not yet sourced as a budget" }
+      cost: { na: no provider call }
+      observability: { missing: "no observability item traced to the stream yet" }
+      recovery: { items: [FR-EVENTS-44], missing: "the reconnect path is traced by the SSE tests only" }

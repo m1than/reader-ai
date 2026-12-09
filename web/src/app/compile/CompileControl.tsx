@@ -6,6 +6,7 @@ import { Chip } from '@acme/ui/chip';
 import { Dialog } from '@acme/ui/dialog';
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { ApiError, type CompileStatus, type LessonSummary } from '../api';
 import { useServices } from '../context';
 import en from '../messages.en';
@@ -25,6 +26,9 @@ import {
 } from './model';
 
 export const DRAFT_CHIP = en['compile.draft_chip'];
+
+// SRV-PIPELINE FR-PIPELINE-36's g2_state values the link needs; any other value (or none) is read as null.
+const REVIEW_STATES = new Set(['waiting', 'not_publishable', 'stale', 'published']);
 
 // The start of each query's polling window, per query client (FR-UI-15's 30-minute stop).
 const windows = new WeakMap<QueryClient, Map<string, number>>();
@@ -176,6 +180,16 @@ export function CompileControl({ lesson, source, defaultOpen = false }: CompileC
 
   const published = lesson.latest_sha256 !== null;
   const known = run !== undefined;
+  // WEB-AUTHORING revision (FR-UI-15 (2)): a run whose g2_state is one of the four states links to the G2 screen.
+  // A run still in progress has no g2_state (runs.py:331-332); the link never shows for one.
+  const reviewable =
+    run !== null && run !== undefined && REVIEW_STATES.has(run.g2_state ?? '') && !polls(run.state);
+  const review =
+    reviewable && run ? (
+      <Link to="/compiles/$runId/review" params={{ runId: run.run_id }} className="compile-review">
+        {t('compile.review')}
+      </Link>
+    ) : null;
   const described = known ? describeRun(run, t) : null;
   const openRun = run ? isOpen(run.state) : false;
   const expired =
@@ -225,11 +239,12 @@ export function CompileControl({ lesson, source, defaultOpen = false }: CompileC
     return (
       <span className="compile-control">
         <span className="compile-status">{t('compile.reverted')}</span>
+        {review}
       </span>
     );
 
-  // Published and no open run: nothing beyond FR-UI-6 (the list) or the lesson itself (the page).
-  if (published && !openRun) return null;
+  // Published and no open run: nothing beyond FR-UI-6 (the list) or the lesson itself (the page), but the G2 link.
+  if (published && !openRun) return review ? <span className="compile-control">{review}</span> : null;
 
   const action = described ? described.action : state.failed && !published ? 'compile' : null;
   const fallback = source === 'list' && !published && (!known || state.failed) ? t('list.not_published') : null;
@@ -286,6 +301,7 @@ export function CompileControl({ lesson, source, defaultOpen = false }: CompileC
           {shownText}
         </span>
       )}
+      {review}
       {expired && (
         <Button
           variant="ghost"

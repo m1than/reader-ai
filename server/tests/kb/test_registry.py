@@ -177,11 +177,13 @@ def test_resolve_by_id_alias_and_merge() -> None:
 
 IDS = [f"con:c{i}" for i in range(6)]
 ID = st.sampled_from(IDS)
-BATCH = st.fixed_dictionaries({
-    "concepts": st.lists(st.tuples(ID, st.sampled_from(["L1", "L2"])), max_size=4),
-    "aliases": st.lists(st.tuples(st.one_of(ID, st.sampled_from(["t1", "T1 ", "t2"])), ID), max_size=4),
-    "edges": st.lists(st.tuples(ID, ID), max_size=6),
-})
+BATCH = st.fixed_dictionaries(
+    {
+        "concepts": st.lists(st.tuples(ID, st.sampled_from(["L1", "L2"])), max_size=4),
+        "aliases": st.lists(st.tuples(st.one_of(ID, st.sampled_from(["t1", "T1 ", "t2"])), ID), max_size=4),
+        "edges": st.lists(st.tuples(ID, ID), max_size=6),
+    }
+)
 BATCHES = st.lists(BATCH, max_size=5)
 
 

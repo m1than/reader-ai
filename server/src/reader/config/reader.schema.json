@@ -319,6 +319,11 @@
       "title": "Materials",
       "type": "array"
     },
+    "notifications": {
+      "additionalProperties": true,
+      "title": "Notifications",
+      "type": "object"
+    },
     "observability": {
       "$ref": "#/$defs/Observability"
     },

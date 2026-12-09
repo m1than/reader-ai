@@ -32,8 +32,89 @@ approved_at: 2026-12-04
 review: "Spec: reviewed with SRV-KB's G2 amendment (deep-reviewer round 1 changes, round 2 approve on 4b7f73c1). Code review round 1 on a2718c70: changes — blocking: a drop's kind and reason were any string and an unmapped value was shown as received (server text); the client now accepts only the fixed kinds and reasons (else `bad_response`, shown as FR-KBUI-3's 'Something went wrong'), with a unit case. Non-blocking applied: book and model strings inside a message are isolated with `bdi` (a U+202E cannot reorder the target id or the reason); focus after a 404 or 409 follows the success path; every response case runs for both actions; a focus case that decides the middle of three rows; INV-KBUI-1's refetch leg through Retry; the LongValues story opens its details. Not applied: the empty status line stays `display: none` (the Sign-ups precedent; checked in V.kb-g2-browser); relativeTime stays imported from accounts. Round 2 on 05757957: VERDICT approve. Amendment 2026-12-05 (V.kb-g2-browser): the deferred [browser] matrix becomes FR-KBUI-4 with e2e/web/kb/concepts.spec.ts (paths gain e2e/web/kb/**); the API is stubbed per test with `page.route`, so WEB-UI's test server gains no KB stub; OPS-DOD kb.approve's a11y cell maps FR-KBUI-4 and the page `/concepts`. deep-reviewer round 1 on 5e98f3b6: changes — blocking: two tests (empty, maximum-length detail) did not assert the request log FR-KBUI-4 claims; both now do. Non-blocking applied: the 409 test asserts the status line visible; the run command names kb/concepts. The code-review note on the empty status line (`display: none`) is checked for visibility after each decision only: whether a live region shown in the same frame as its text is announced is not testable here (WCAG 4.1.3, ARIA22 wants the region present first); `.kb-announce:empty { margin: 0 }` is the candidate for a later WEB-KB change."
 layer: web
 track: product
-adr: [ADR-0041, ADR-0009, ADR-0013]
+adr: [ADR-0041, ADR-0009, ADR-0013, ADR-0015, ADR-0039, ADR-0017]
 
+# Green note 2026-12-08 (V.kb-b3, coordinator decision 1). Test oracles corrected in the same commit; no requirement, invariant,
+# vector or threshold changes, and no assertion is weakened.
+#   - web/src/kb/knowledge-i18n.test.tsx: the kind 'trade-off' was a wrong oracle. The server sends 'tradeoff'
+#     (server/src/reader/kb/model.py KINDS); the case now uses 'tradeoff' and still expects the word "Trade-off".
+#     The client still refuses any other kind (FR-KBUI-12).
+#   - the two `closest('[lang]')` checks read `<html lang>`, which the test setup sets, so they could never be null. They
+#     now read the element's own `lang` attribute: a Cyrillic body carries lang="ru", the chrome heading carries none,
+#     the English title's bdi carries lang="en", the Russian chrome heading carries none (FR-KBUI-14).
+#   - web/src/kb/turned.test.tsx: '1 finding' occurs in two fixture sections (1.1 Seeds and 1.3 Scripts). The check
+#     is scoped to the 1.1 Seeds section, which is what FR-KBUI-9's count of its own section asserts.
+#   - server/tests/kb/test_web_fixture_db.py: /api/materials reads READER_CONFIG (SRV-INGEST); the test sets it to the
+#     world's reader.yaml, as tests/ingest does with its own config. The fixture is not changed.
+
+# Green note 2026-12-08 (code review round 1, Opus: changes; 9 blocking, 10 non-blocking; the size gate is the owner's and
+# is not addressed here). Each traced test below changed with this note in the same commit; no requirement, invariant,
+# vector or threshold changed, and no assertion was weakened.
+#   - knowledge-i18n.test.tsx (non-blocking 14): the link groups' headings are h3 under the Links h2, so the mapped-link
+#     oracle asks for level 3. Its text does not change.
+#   - knowledge-i18n.test.tsx (blocking 1, non-blocking 10): the text walk exempted any node under <html lang>, which
+#     is every node, so it checked nothing. It now exempts only content under a [lang] element inside main, and a case
+#     proves it reports an English string left in the chrome. The chrome headings are checked against <html>.
+#   - turned.test.tsx (blocking 3): the data-indent rule is read from kb.css (the rule must exist for levels 1 to 5).
+#     Each level moves one step up the library's spacing scale (kb.css: level n pads with --acme-space-n, clamped at
+#     level 6); a calc() product is not used, since FR-UI-10 allows only the library steps (styles.test.ts).
+#   - knowledge-api.test.ts (blocking 5, INV-KBUI-5): a finding id, a link's other end and a superseded id must be
+#     canonical UUIDs; a non-canonical one is a bad response, since it would reach a path.
+#   - findings.test.tsx (blocking 4, non-blocking 12): navigating from finding X to Y keeps no passage of X under Y;
+#     a matching quote hash with another span is refused; an extra `quote` key in a cite entry is ignored.
+#   - review.test.tsx (non-blocking 11, 13, 19): the sector map key and the children key are invalidated; 409 and 404 on
+#     both POSTs are covered. The queue's role=status line exists once the queue has loaded (empty until a decision,
+#     hidden by .kb-announce:empty). While a decision runs, every row's buttons are disabled, not only the busy row's:
+#     stricter than FR-KBUI-8's row sentence, so no second POST can start on another row either (INV-KBUI-3).
+#   - findings.test.tsx and turned.test.tsx (blocking 8, FR-KBUI-12's UI cases): a finding with an unknown kind, state or
+#     link type, and a book section with an unknown mark, shows "Something went wrong. Try again." with its retry, and no
+#     server text. The client's rule (knowledge-api.ts) is unchanged.
+#   - findings.test.tsx (non-blocking 12): see the passage cases; the mount helper re-renders the page in place when a
+#     route param changes.
+#   - FindingPage (non-blocking 14, 16): the local nav renders on a valid finding page without a current item, the
+#     not-found states are h1 headings, and only a finding_not_found 404 is the not-found text; Verified and Credibility
+#     are dl entries. The sector and finding pages have no current nav item (no Map on them).
+#   - sector.showing and review.showing are plural messages (non-blocking 17); review.showing's forms are identical,
+#     since its sentence has no noun.
+#   - knowledge-route.test.tsx (WEB-UI FR-UI-37, blocking 8): each of the six routes for the owner and a learner; a bad
+#     finding id and a bad material id reach their page raw with no request.
+#   - e2e/web/kb/knowledge.spec.ts (blocking 7, 8; FR-KBUI-13): the download link is on Settings → Account, so the
+#     download tests open /settings; the review decision stub is held and released by hand; the cases FR-KBUI-13 lists
+#     (map error and Retry, long row, the 4,000-character body, the focus outline) are added. The stub helper resolves a
+#     reply given as a function when the test releases it, so the held decision is answered by the test, not by the
+#     stub (the old stub read a function as a plain reply and answered 200 {}). The decision route stub read the id and
+#     action from the wrong path segments (fixed). The book case reads the computed padding of the level-9 row (indent 5)
+#     and of the level-2 row (indent 1): both apply, and they differ (FR-KBUI-9's indent).
+#
+# Green note 2026-12-08 (code review round 2, Opus: 3 blocking in the browser tests and their notes; 4 non-blocking). The
+# earlier narrowing of the download and focus cases is withdrawn: its premise was false. The download stub was never
+# reached, not because Playwright does not route a download's request, but because the download went to the test server,
+# which answered 404 JSON. The three FR-KBUI-10 cases now run in full against the WEB-UI test server's GET /api/export
+# (paired WEB-UI change, a `POST /__test__/export?status=` switch): 200 with SRV-EXPORT's Content-Disposition, which
+# the 200 case checks against the reader-export-…\.zip pattern; 500 and 401, which never download a .zip and keep the
+# page's URL. The focus case asserts that the nav's Map link is focused and has a 2px solid outline (FR-KBUI-4). Code
+# review round 3 asked for one Tab from a focused main#content; in this repository's Playwright Chromium that Tab leaves
+# the page (focus goes to body; measured on 2026-12-08), so the case presses Tab from the top of the page, at most 40
+# times, until the Map link is focused. This narrows the check to the Tab order from the page's start, and is recorded here. Code review round 3 (2026-12-08): the 500 and 401 cases assert that a download happens and that
+# its suggested name is `export.json` (the server's name for a JSON body, no Content-Disposition), which is not a .zip;
+# the knowledge spec's header comment lists the routed requests accurately, and the unused exportReply option and the
+# dead /api/export route in open() are removed. Every test that changed has its own line above or below.
+#   - review.test.tsx (non-blocking 6): a case holds row 1's POST and asserts that row 2's buttons are disabled too (no
+#     second POST while one runs, INV-KBUI-3), and that the role=status element exists, empty, once the queue has loaded.
+#   - server/tests/kb/test_web_fixture_db.py (non-blocking 5): `sector.related` is filled (a depends_on sector link from
+#     crypto to crypto/hash), and the test asserts it. `materials[0].courses` stays empty: only a course built on the
+#     material fills it, and the contract world has no course; the list is named here, not compared. The optional-key
+#     allowance (`more`, `context`) now applies to the open cards only; every other object must hold the fixture's keys.
+#   - findings.test.tsx (non-blocking 7): the not-found case covers a 404 `not_found` as well as `finding_not_found`.
+#   - FindingPage (non-blocking 7, FR-KBUI-12): a 404 `not_found` on the finding GET shows the not-found text, as a 404
+#     `finding_not_found` does (the page's not-found rule covers both codes).
+#   - server/tests/kb/test_web_fixture_db.py (blocking 6): the contract test injects /api/materials' source (SRV-INGEST
+#     app.state.ingest_materials) and compares accept, reject and open (open_moved and open_empty included) and the
+#     empty lists, which it now fills with a child sector, a link and an orphaned finding. The comparison allows `more`
+#     and `context` to be absent from an open card (optional in cards.py to_json; FR-KBUI-7 reads `more` as optional).
+#     open_empty is the route's real empty answer: a card that does not fit the policy's budget floor (200, no card);
+#     the test asserts the cards list is empty. open_moved is not reproduced (a moved span needs a reanchored pack);
+#     it shares open's body shape. Every list the comparison reads at its first item is asserted non-empty.
 paths:
   - web/src/kb/**
   - spec/fixtures/WEB-KB/**
@@ -109,6 +190,270 @@ requirements:
       503 (the row's message, buttons enabled). A Review button reached with Tab from the heading shows a 2px solid
       outline. The request log of each test holds only GETs and the one POST it clicks, with path and body `{}`
       (INV-KBUI-1). [browser] e2e/web/kb/concepts.spec.ts.
+  - id: FR-KBUI-5
+    text: >-
+      **Sector map** (`/knowledge`; any signed-in account; SRV-KB FR-KB-22 (a)). The page is a `section` with the `h1`
+      "Your knowledge map" and the lead "Sectors group your findings by topic. Open a sector to see its findings." The
+      top level comes from `GET /api/kb/sectors` as a list (`role="list"`) in the order received. Each row shows the
+      sector's title as text (`lang` from FR-KBUI-14), its id once in code style (title and id with `overflow-wrap:
+      anywhere`, as FR-KBUI-2, so a 96-character id and a 200-character title fit 390 px), "N subsections" (`children`) and "N
+      findings" (`findings`), each a plural message keyed by the locale's `Intl.PluralRules` categories (WEB-UI
+      FR-UI-30: en one, other; ru one, few, many, other), a link "Open <title>" to FR-KBUI-6's page, and, when `children`
+      is above 0, a toggle "Show subsections" (`aria-expanded`, accessible name "Show subsections of <title>"). The
+      toggle sends `GET /api/kb/sectors?parent=<id>` once per expansion and nests the children under the row; collapse
+      and a re-expansion of a loaded row send nothing. Empty: "No sectors yet. Findings you review add topics here."
+      Loading: WEB-UI FR-UI-11's pattern with the hidden text "Loading sectors". A load error shows "The sectors could
+      not be loaded." with a Retry button; a child-level error shows its message in that row with its own Retry. [unit]
+      vitest: the request log of load, expansion, collapse and re-expansion; nested order; the counts at 0, 1, 2 and 5 in
+      English and at 1, 2, 5 and 21 in Russian; empty, loading, error and Retry. [story] Storybook Light and Dark: a
+      sector with two children, and Empty.
+  - id: FR-KBUI-6
+    text: >-
+      **Sector page** (`/knowledge/sectors/$`, a path splat: the sector id is the raw rest of the path, which may hold
+      `/`; FR-KBUI-11). Before any request the raw splat string is checked against SRV-KB FR-KB-13's sector pattern
+      (`[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*){0,2}`, server/src/reader/kb/model.py `SECTOR_ID`) and its
+      96-character limit; a value that fails shows "This sector could not be found." with no request. The id is never
+      parsed as JSON or converted: `2024`, `true`, `null` and `1e5` are sector ids like any other and are sent as those
+      characters. `GET /api/kb/sector?id=<id>` (SRV-KB FR-KB-22 (b); the id percent-encoded once) renders the `h1`
+      with the sector title and a line with its origin in fixed words: "From your course plan" (origin `taxonomy`),
+      "From your findings" (`finding`), "Added by you" (`user`). **Breadcrumb:** a `nav` with `aria-label="Breadcrumb"`
+      holding an ordered list: "Knowledge map", a link to `/knowledge`; then each ancestor id of the sector, top first,
+      computed from the id itself (its `/`-prefixes, as SRV-KB's `lineage(id)[:-1]`; the route returns only the direct
+      `parent`, and no other title), each in code style as a link to its page; then the current sector's title as text
+      with `aria-current="page"`. Every id and title on this page (the `h1`, the breadcrumb, related ids, concept ids)
+      wraps with `overflow-wrap: anywhere`, as FR-KBUI-2. Then the children (FR-KBUI-5's rows without the toggle), the related sectors
+      (`related`: each id in code style, linked to its page), and the `h2` "Findings": `findings` as finding rows,
+      newest first in the order received. **A finding row** (here and in FR-KBUI-8): the kind in words (FR-KBUI-14's
+      mapped enum), the body in full as text (`overflow-wrap: anywhere`, `lang` from FR-KBUI-14), the state in words
+      (FR-KBUI-7's words), the created time as relative text in a `<time datetime>` element, and a link "Open <kind>
+      finding" to FR-KBUI-7's page. When `findings_total` is above the number of rows (the server sends at most 200,
+      SRV-KB's `LIST_MAX`), the line "Showing <n> of <total> findings" appears (paging is deferred in SRV-KB). A sector
+      with no findings shows "No findings in this sector yet." A 404 `sector_not_found` shows "This sector could not be
+      found.". Loading and error as FR-KBUI-5. [unit] vitest: the request URL for `a`, `a/b`, `a/b/c` and for `2024`,
+      `true`, `null` and `1e5` (sent as the same characters, `id=2024`, not a number or a boolean); no request for an
+      upper-case id, a 97-character id, four levels, an empty splat, `a//b` and `a/`; the three origin words; the
+      breadcrumb of `a/b/c` ("Knowledge map", `a`, `a/b`, then the title with `aria-current="page"`); the finding row's
+      five parts; the "Showing n of m" line; the 404 text. [story] a three-level sector with findings, and Empty.
+  - id: FR-KBUI-7
+    text: >-
+      **Finding page** (`/knowledge/findings/$findingId`). The raw path parameter must be a canonical UUID (lower-case,
+      hyphenated, `str(UUID(s)) == s`, as server/src/reader/kb/routes.py `_canonical_uuid`); otherwise "This finding could
+      not be found." shows with no request. `GET /api/kb/findings/{finding_id}` (SRV-KB FR-KB-22 (d)) renders the `h1`
+      with the kind's words (conclusion, trade-off, decision, measurement, definition, erratum, open question) and the
+      body in one `p` (`overflow-wrap: anywhere`, `lang` from FR-KBUI-14). A definition list shows: the state in words,
+      from `state` (FR-KB-17): "Waiting for review" (proposed), "Active", "Superseded", "Orphaned", "Rejected"
+      (rejected); the author from `author` ("Written by you" for learner, "Written by an agent" for agent); "Verified
+      against its source" only when `verified` is true; "Credibility: <n> on a 1 to 6 scale" when `credibility` is not
+      null; its sectors, each linked to its page; its concepts as ids in code style (a finding carries no labels); the
+      created time, and the decided time only when `decided_at` is not null, as `<time datetime>` elements with relative
+      text; and, when `superseded_by` is not empty, "Superseded by" with one link per id. "Superseded by" appears only
+      there: the links section below omits `supersedes` links with direction `in`, whose other ends are the same
+      findings (`superseded_by` is built from those links, server/src/reader/kb/findings.py `_superseded`). The `h2`
+      "Citations", in stored order: each shows its locator as code text and "Live" or "Not live: its source is no longer
+      in an active pack" (from `live`). For the owner only (FR-KBUI-11), a live citation has a button "Open passage"
+      (accessible name "Open passage <n>", n the 1-based index) that sends `POST /api/open` with `{id: <locator>}` and
+      nothing else, once per click. **The passage** is read from SRV-SEARCH's open response `{brain_version,
+      policy_version, budget, cards: [{id, layer, title, text, cite, source, next, judged, more?, context?}]}`
+      (server/src/reader/search/opening.py `open_`, cards.py `to_json`): it is `cards[0].text`, used only when `cards[0].id`
+      equals the locator that was sent, `cards[0].layer` is `L1`, and `cards[0].cite` contains an entry `{spn: <the sent
+      locator>, quote_sha256: <the citation's quote_sha256 from the finding route>}` (an L1 card cites its own span with
+      its quote hash, opening.py `span_card`; the finding route returns each citation's `quote_sha256`, kb/routes.py
+      `get_finding`); the match compares exactly those two fields, `spn` and `quote_sha256`, and ignores any other key of
+      the entry (the client's valibot `cite` schema allows an optional `quote`, cards.py `Cite.to_json`), so the text
+      shown is the text the finding cited; it is shown in a `blockquote` with `lang` from
+      WEB-UI FR-UI-32's `textLang`; when `cards[0].more` is true the note "Shortened" follows it; `context`, the other
+      cards and the other fields are ignored. An empty `cards`, an empty `text`, another id or layer, no matching
+      `cite` entry, a 404 `not_found` or any failed request shows "The passage could not be opened." in that citation's
+      row. **Declared limitation:** a citation is `live` also when its stored locator no longer names its quoted span in
+      the active pack but the quote was found again elsewhere in it (server/src/reader/kb/findings.py `liveness` counts
+      spanref's `reanchored` as live), while the finding route returns only the stored `spn`. Opening that `spn` then
+      either answers 404 `not_found` (no span at the old locator; `open_` looks up the stored id only, while
+      server/src/reader/ingest/spanref.py `resolve` finds the moved span), or answers 200 with a different span at the
+      old locator, whose `cite` carries another `quote_sha256`, which the hash check refuses. The page cannot tell such
+      a citation from a directly live one, so it shows "Open passage", and in both cases the click ends in "The passage
+      could not be opened." with the button enabled and no second request; it never shows another span's text (SRV-KB
+      defers returning the resolved locator; see `defers`). A learner sees no "Open
+      passage" button, and the page sends no `/api/open` request for a learner (the route answers a non-owner 404). The
+      `h2` "Links": "Supports", "Contradicts", "Supersedes" and "Depends on" for direction `out`; "Supported by",
+      "Contradicted by" and "Required by" for direction `in`. The route's `other` is always `{finding: <id>}`
+      (findings.py `_links`: a link of a finding joins two findings), so each other end is a link to that finding's page
+      with the text "Finding <first 8 characters of the id>… (opens its page)". A 404 `finding_not_found` shows "This
+      finding could not be found.". [unit] vitest: one GET on load; for the owner one POST per passage click with the
+      body `{id}` only; the passage from `cards[0].text`, the "Shortened" note on `more: true`, and the failure text for
+      an empty `cards`, an empty `text`, a mismatched id and a 404; a `live: true` citation whose open answers 404
+      (the reanchored case) shows the failure text, keeps the button enabled and sends exactly one POST; a 200 with the
+      same id and layer `L1` but a `cite[0].quote_sha256` other than the citation's shows the failure text, not the
+      card's text; for a learner no "Open passage" button and a request
+      log with no `/api/open`; each state's words; no decided line when `decided_at` is null; "Superseded by" once with
+      a superseded finding whose links hold the same `supersedes`/`in` link; live and not-live rows; the link wording
+      for both directions; a non-canonical id (upper-case, no hyphens, braces) sends no request. [story] Storybook:
+      eight citations with one not live and a 240-character body (SRV-KB's `FINDING_CHARS`, the real maximum); a
+      4,000-character body as a stress case only; a superseded finding; the learner's view.
+  - id: FR-KBUI-8
+    text: >-
+      **Review queue** (`/knowledge/review`). `GET /api/kb/review` (SRV-KB FR-KB-22 (f)) renders the `h1` "Findings to
+      review" and the lead "Accept a finding to add it to your knowledge map. Reject one to keep it out of it."
+      The `h2` "Waiting for review": a list (`role="list"`) of `proposed`, oldest first in the order received. Each row is
+      FR-KBUI-6's finding row plus the author in words and the sectors as text; it shows no citation, since the queue's
+      rows are bare finding rows without citations (server/src/reader/kb/routes.py `get_review` and `_row`). Each row has
+      two buttons, "Accept" and "Reject", whose accessible names carry the kind and the row's 1-based position, "Accept
+      <kind> <n>" and "Reject <kind> <n>" (e.g. "Accept conclusion 2"). Accept sends `POST
+      /api/kb/findings/{id}/accept` with `{}`; Reject sends `POST /api/kb/findings/{id}/reject` with `{}`. Each request
+      is sent at once on the click and the row's two buttons are disabled while it runs. On success every knowledge-base
+      query is invalidated (the queue, the sector map and its children, every sector page, every finding page and every
+      book view: an accepted finding changes counts, states, sectors and marks), the row leaves the list, and a
+      `role="status"` line says "Accepted." or "Rejected.". Focus moves to the next row's Accept button, or to the
+      "Waiting for review" heading when the list is empty. A 409 `finding_decided` or a 404 `finding_not_found` from
+      either POST says "This finding is no longer waiting." in the status line and refetches the queue; this rule wins
+      over FR-KBUI-12's not-found text for these two POSTs. The other errors are FR-KBUI-12's, shown in the row. The `h2`
+      "Orphaned": the `orphaned` rows (finding rows, with no buttons), under the lead "These findings cite passages that
+      are no longer in an active pack. They return to the queue when the passage is found again." They are information
+      only: SRV-KB offers no owner action on them (FR-KB-15's queue; SRV-KB's defers name this presentation). "Showing <n> of <total>" appears in each section
+      when its total (`proposed_total`, `orphaned_total`) is above the rows shown. The orphaned section is omitted when
+      `orphaned_total` is 0; an empty waiting list shows "Nothing is waiting for review." Loading and error as FR-KBUI-5.
+      [unit] vitest: the request log over load, refetch and each click (one POST per click, body `{}`); after an accept,
+      the sector map, a sector page, a finding page and a book view held in the cache are refetched on their next view;
+      focus after an accept, after a reject and on an empty list; the accessible names with the kind; no citation and no
+      button in the orphaned section; the totals line; the 409 and the 404 paths for both POSTs. [story] Storybook: two
+      waiting rows and one orphaned, one row busy, and Empty.
+  - id: FR-KBUI-9
+    text: >-
+      **The book turned around** (owner only; ADR-0015's section of that name; SRV-KB FR-KB-19 and FR-KB-22 (j)). Two
+      routes (FR-KBUI-11). `/knowledge/book` is the picker: it sends `GET /api/materials` (SRV-INGEST; the default
+      `state=active`, so no deleted material) and lists, in the order received, the entries whose `status` is
+      `imported`, each a link to `/knowledge/book/<sha256>` whose text is the material's `title` (`lang` from FR-KBUI-14)
+      and, after it, "N pages" (a plural message) or "Page count unknown" when `page_count` is null. No imported
+      material: "No imported books yet." `/knowledge/book/$material`: the raw path parameter must be 64 lower-case hex
+      characters, otherwise "This book could not be found." shows with no request; else the page sends `GET
+      /api/kb/turned?material=<sha256>` once and renders the `h1` "Your book turned around", the lead "Each section of
+      the book in reading order, with what your knowledge map says about it.", "Registry version <registry_version>", and
+      a list (`role="list"`) of `sections` in the order received. Each section shows its title as text (`lang` from
+      FR-KBUI-14); **indent:** a level-1 section has no indent, each further level adds one library spacing step, clamped
+      at five steps (level 6 and deeper look like level 6), so the deepest row still fits 390 px without horizontal
+      overflow; its pages as "Pages <first> to <last>" (or "Page <first>" when they are equal) or "No page" when `pages`
+      is null, "N findings" (a plural message), its `sectors` as links to FR-KBUI-6's pages, and its mark in words:
+      "Nothing yet" (`no_findings`), "Concepts to add" (`no_concepts`), "Known already: skim it" (`skim`), "Read another
+      sector first" (`prerequisite`), "Read in depth" (`read`). `missing` is a list of `{concept, sectors}`
+      (server/src/reader/kb/routes.py `get_turned`) and is non-empty only when the mark is `prerequisite`
+      (server/src/reader/kb/model.py `turn`); each entry reads "<concept id> needs:" followed by links to its `sectors`
+      in the order received, or "<concept id> needs: not in your map yet" when its `sectors` is empty. The page computes
+      no mark, page range or order of its own. An empty `sections` list shows "This book has no outline." A 404
+      `not_found` shows "This book has no active pack." Loading and error as FR-KBUI-5, with "The book could not be
+      loaded.". A learner gets WEB-UI FR-UI-3's not-found view on both routes, and no request goes to `/api/materials`
+      or `/api/kb/turned` for a learner (the materials route answers a non-owner 403 `owner_only`). The route layer
+      (WEB-UI FR-UI-37) owns this role check and does not mount the page for a non-owner; the page relies on it and
+      does not check the role again.
+      [unit] vitest: the picker's request and its filter (an entry not `imported` is not listed), a null `page_count`,
+      the empty picker; the request URL with a 64-hex material and no request for upper-case hex, 63 or 65 characters
+      and a numeric-looking value such as `1e5`; one GET per load; the five mark words; the three page forms; `missing`
+      with its links in order and with empty `sectors`; the indent of levels 1, 2 and 9; the empty and 404 texts (the
+      learner on both routes is WEB-UI FR-UI-37's route test). [story] Storybook: a book with
+      all five marks, the picker, and an empty outline.
+  - id: FR-KBUI-10
+    text: >-
+      **Download my knowledge** (ADR-0017; SRV-EXPORT FR-EXPORT-1). A component `DownloadKnowledge` (web/src/kb) renders
+      a link with the text "Download my knowledge", the note "Your archive holds your courses, notebooks, notes,
+      bookmarks, tutor questions, uploaded books, learner events, diagnoses and goals, with a manifest of checksums.",
+      `href="/api/export"` and a valueless `download` attribute (no file name of its own: the name comes only from the
+      200 response's `Content-Disposition`, server/src/reader/export/routes.py `export`). The note names no findings,
+      sectors or review cards: the archive holds none today, because SRV-EXPORT's kb and recall parts are pending (the
+      modules `reader.kb.archive` and `reader.recall.archive` that server/src/reader/export/parts.py `DECLARED` names do
+      not exist); when a part lands, the note's copy changes with it (a paired change from SRV-EXPORT). It is a plain
+      navigation: the page sends no request of its own (no `fetch`), reads no bytes and keeps no state, so the archive
+      streams to the browser's download as SRV-EXPORT FR-EXPORT-3 writes it. **Failure (declared):** a failure before
+      the first byte is a 500 with a JSON body and no `Content-Disposition`, which the browser may save under a name of
+      its own, never one ending in `.zip`; a failure mid-stream aborts the download, which the browser shows as failed;
+      an expired session answers 401 `unauthenticated` with a small JSON body, which the browser saves as a file in the
+      same way, and the page does not redirect to sign-in (a navigation download never reaches the shell's 401 hook,
+      WEB-UI FR-UI-5).
+      The page does not fetch first to check the status, since a fetch would hold the archive in memory. **Place:**
+      Settings → Account under the `h2` "Your data" (WEB-MANAGE FR-MANAGE-12, paired), for every signed-in role; SRV-EXPORT
+      defers the control to "account settings" (spec/modules/SRV-EXPORT.yaml `defers`). It is not in the account menu,
+      which is part of the shell's first-loaded code. [unit] vitest: the rendered `href` and the valueless `download`
+      attribute; the request log is empty on render and on click. [story] Storybook Light and Dark. [browser]
+      FR-KBUI-13's download test: with a 200 stub carrying SRV-EXPORT's header, one download event whose suggested name
+      matches `^reader-export-[a-z0-9][a-z0-9_-]{0,63}-\d{4}-\d{2}-\d{2}\.zip$` (the server's handle pattern, export/routes.py
+      `_HANDLE`; the server's own name, `user` for a non-matching handle, is tested in SRV-EXPORT); with a 500 stub
+      (`page.route`, JSON body), and likewise with a 401 stub, no download whose suggested name ends in `.zip` and
+      the page's URL unchanged.
+  - id: FR-KBUI-11
+    text: >-
+      **Routes, navigation and roles.** The pages are `/knowledge` (FR-KBUI-5), `/knowledge/sectors/$` (FR-KBUI-6; a
+      splat), `/knowledge/findings/$findingId` (FR-KBUI-7), `/knowledge/review` (FR-KBUI-8), `/knowledge/book` and
+      `/knowledge/book/$material` (FR-KBUI-9). Ids travel in the path, never in a query string: TanStack Router's default
+      search parser runs `JSON.parse` on each query value, which would turn a sector id `2024` into a number and `true`
+      into a boolean; path parameters stay the raw strings each page checks (FR-KBUI-6, -7, -9; INV-KBUI-5). They are
+      lazy chunks that load the `kb` catalogues with them (WEB-UI FR-UI-31's `withAreas`), and each renders one
+      `main#content` from the shell. The header gets one entry "Knowledge" (`/knowledge`) for every role (WEB-UI
+      FR-UI-37). Inside the pages a local `nav` with `aria-label="Knowledge"` links "Map" (`/knowledge`), "Review"
+      (`/knowledge/review`) and, for the owner only, "Book" (`/knowledge/book`) and "Concepts to review" (`/concepts`,
+      FR-KBUI-1), with `aria-current="page"` on the current one. The findings review (FR-KBUI-8) and the concept-batch
+      review (`/concepts`, FR-KBUI-1) stay two screens: they decide different objects through different routes.
+      **Roles:** the role comes from the shell's `GET /api/me` query. SRV-KB's routes act on the signed-in user's own
+      knowledge base in any role (FR-KB-22), so the map, sector, finding and review pages serve every signed-in
+      account; but `POST /api/open` and `GET /api/materials` refuse a non-owner. For a non-owner, therefore: FR-KBUI-7
+      shows no "Open passage" and sends no `/api/open` request; `/knowledge/book` and `/knowledge/book/$material` show
+      WEB-UI FR-UI-3's not-found view and send no request to `/api/materials` or `/api/kb/turned` (that role check is
+      the route layer's, WEB-UI FR-UI-37; the book page relies on it); the local nav shows neither "Book" nor "Concepts
+      to review". A signed-out visitor takes the shell's sign-in redirect (WEB-UI FR-UI-5). [unit] vitest
+      (web/src/kb/*.test.tsx): each page FR-UI-37 mounts for a learner, rendered with its request log (the finding page
+      without `/api/open`); the local nav's links
+      for the owner and for a learner and its `aria-current`. The lazy routes themselves, the header entry and the
+      shell's request log are WEB-UI FR-UI-37's tests. [browser] FR-KBUI-13.
+  - id: FR-KBUI-12
+    text: >-
+      **Errors and responses.** Every response is validated with valibot, as `web/src/kb/knowledge-api.ts` does, before the page
+      uses it. A response that fails validation, or holds a kind, state, origin, author, mark, link type or direction the
+      page does not know, shows "Something went wrong. Try again." in the region it belongs to; no server text is shown.
+      This is a declared exception to WEB-UI FR-UI-30's rule that an unknown server enum value is shown as received:
+      these values pick words, links and buttons, so an unknown one is a contract break, not text. Fixed messages: 401 →
+      the shell's sign-in redirect (WEB-UI FR-UI-5); 404 `sector_not_found`, `finding_not_found` and `not_found` on a
+      GET → the not-found text of the page (FR-KBUI-6 to FR-KBUI-9), except a 404 `sector_not_found` on a child
+      expansion (`GET /api/kb/sectors?parent=`), which shows FR-KBUI-5's message in that row with its Retry (FR-KBUI-5
+      wins); 404 `finding_not_found` and 409 `finding_decided`
+      on an accept or reject POST → FR-KBUI-8's status line and a refetch (FR-KBUI-8 wins); `POST /api/open` failure of
+      any kind → FR-KBUI-7's passage text; network error or 5xx → "Could not reach reader-ai. Try again." with the
+      controls enabled; any other code → "Something went wrong. Try again.". [unit] vitest: each code on each route; the
+      exact request of each retry; a response with an unknown mark, kind, state and link type is shown as the generic
+      message; a 404 on an accept POST shows the status line, not the not-found text; a 404 on a child expansion shows
+      the row's message, not the page's not-found text; a 401 redirects.
+  - id: FR-KBUI-13
+    text: >-
+      **Browser matrix** (as WEB-KB FR-KBUI-4). The built SPA behind WEB-UI's test server, with every `/api/kb/*`,
+      `/api/open`, `/api/materials` and `/api/export` request answered per test by `page.route` from VEC-KBUI-2
+      (spec/fixtures/WEB-KB/knowledge.json; synthetic, no book text), in the `auth-dark` and `auth-light` projects at 1280,
+      1024 and 390 px, with the owner and, where named, the learner (`/api/me` from the test server's reset role). Each
+      state has no serious or critical axe-core violation, no horizontal overflow (`scrollWidth - clientWidth <= 0`), no
+      `securitypolicyviolation` event and one `main#content`: the sector map loading, its load error then Retry, empty,
+      and with a nested sector open; a sector page with 200 findings of 230 and the "Showing" line (built from the
+      fixture's `many`); the sector map with the fixture's `long.row` (a 96-character sector id and a 200-character
+      title) shown as an expanded child, nested under its parent's row, and that sector's page (`long.sector`); a finding with eight citations, one not live, and a 240-character body (the real
+      maximum, SRV-KB `FINDING_CHARS`), then the 4,000-character stress body; a passage opened
+      (with the "Shortened" note); a finding 404; the review queue with two rows, one busy, an accept that removes its
+      row ("Accepted." in the status line, focus on the next Accept button); a 409 on reject; the orphaned section; the
+      book picker; the book with all five marks and a level-9 section; the learner's finding page (no "Open passage")
+      and book route (not-found); the download tests of FR-KBUI-10. A link or button reached with Tab shows a 2px solid
+      outline (as FR-KBUI-4). One Russian run (`reader-ai.locale = ru`) at 390 px of the map, a sector page, a finding,
+      the queue and the book: no overflow, no axe violation, and a Cyrillic body carries `lang="ru"`. The request log of
+      each test holds only GETs, plus the POST it clicks: `{}` for accept and reject, `{id}` for open. [browser]
+      e2e/web/kb/knowledge.spec.ts.
+  - id: FR-KBUI-14
+    text: >-
+      **Language** (WEB-UI FR-UI-30 and FR-UI-32). Every interface string of these pages comes from the `kb` catalogues
+      (web/src/kb/messages.en.ts and messages.ru.ts); counts are plural messages keyed by the locale's categories
+      (en one, other; ru one, few, many, other). Kind, state, origin, author, mark, link type and direction words are
+      mapped enums in the `kb` catalogue, one map per enum (an unknown value is FR-KBUI-12's generic error, not shown as
+      received). Shown untranslated (FR-UI-30's exceptions): finding ids, sector ids, concept ids, locators (`spn:…`),
+      sha256 values and the registry version. **`lang`:** text from the book, the model or the learner carries `lang`
+      from FR-UI-32's Cyrillic rule (`textLang`) over that text, set on its own node: finding bodies, the passage
+      blockquote, sector titles (rows, `h1`, breadcrumb), outline section titles, material titles, and link texts made
+      of such titles ("Open <title>"). Such a string inside a sentence of the catalogue is wrapped in `bdi`, so a
+      right-to-left or U+202E character cannot reorder the sentence (as FR-KBUI-3's messages do). [unit] vitest: each
+      page rendered in Russian: translated headings and words, plural forms at 1, 2, 5 and 21, ids and locators
+      unchanged; one test per mapped enum; a Cyrillic body in an English interface carries `lang="ru"` and an English
+      title in a Russian interface `lang="en"`, while the chrome around them carries none; a title holding U+202E sits in
+      a `bdi`; a text-node walk of the Russian pages finds no node without a Cyrillic letter other than the declared
+      exceptions (as WEB-UI's observability-i18n.test.tsx). [browser] FR-KBUI-13's Russian run.
 
 invariants:
   - id: INV-KBUI-1
@@ -121,6 +466,27 @@ invariants:
       Labels, aliases, concept ids, sources and lesson titles reach the DOM only as text (INV-UI-2): [unit] a label
       holding `<b>x</b>` and U+202E renders as that text; the build's source scan finds no `dangerouslySetInnerHTML`
       or `innerHTML` in web/src/kb.
+  - id: INV-KBUI-3
+    text: >-
+      The screen sends a state-changing request only from a click on one finding's Accept or Reject button (FR-KBUI-8).
+      `POST /api/open` is sent only from the owner's click on "Open passage" (FR-KBUI-7), never for a learner. No request
+      on load, expansion, collapse, navigation, refetch or focus changes state. [unit] the request log over load,
+      expansion, collapse, navigation and refetch holds only GETs, for the owner and for a learner; [browser] the request
+      log of FR-KBUI-13.
+  - id: INV-KBUI-4
+    text: >-
+      Knowledge-base text (finding bodies, passage text, sector and outline titles, locators, concept ids and labels)
+      reaches the DOM only as text (INV-UI-2), and never a URL other than the ids the routes name (`id`, `material`,
+      `parent`, `finding_id`), browser storage, a console call or a thrown error message. [unit] a body holding `<b>x</b>`
+      and U+202E: the text is rendered, and a spy on `console`, `localStorage` and `sessionStorage` records nothing; the
+      build's source scan of WEB-KB INV-KBUI-2 covers the new files.
+  - id: INV-KBUI-5
+    text: >-
+      A request carries only canonical ids, taken from the path as raw strings (never parsed as JSON or converted): a
+      finding id is a canonical UUID, a sector id matches SRV-KB FR-KB-13's pattern and is at most 96 characters, a
+      material is 64 lower-case hex, and a passage id is a citation's `spn` exactly as the finding route returned it. Any
+      other value sends no request. [unit] one case per form, with the request count; the sector ids `2024`, `true` and
+      `1e5` are sent as those characters; a material `1e5` and a finding id `2024` send nothing.
 
 nfr: []
 
@@ -133,7 +499,75 @@ vectors:
       (conflict); a detail with a 64-character id, a 200-character label and a 500-character source; and the approve
       responses with and without drops. Written with Red.
     file: spec/fixtures/WEB-KB/batches.json
+  - id: VEC-KBUI-2
+    source: >-
+      Synthetic bodies of the routes these pages read (no book text, no real person), shaped from the route code: SRV-KB
+      `GET /api/kb/sectors` (top and children), `GET /api/kb/sector`, `GET /api/kb/findings/{finding_id}`, `GET
+      /api/kb/review`, the accept and reject answers, `GET /api/kb/turned` (all five marks, a `missing` with and without
+      sectors, a level-9 section), SRV-INGEST `GET /api/materials`, SRV-SEARCH `POST /api/open` (`open` with `more` and
+      a `cite` entry matching the finding's first citation; `open_moved`, the same id and layer with another
+      `quote_sha256`; `open_empty`), SRV-EXPORT's 200 headers and 500 body, and the error bodies `{error: <code>}`.
+      Entries that are not route bodies: `many` says how the tests build the 200-of-230 sector page from one row;
+      `long` holds `long.row` (a sector row) and `long.sector` (a sector body) with a 96-character id and a
+      200-character title; `finding_body_max` is a 240-character body (SRV-KB `FINDING_CHARS`) and
+      `finding_body_stress_chars` the length of the stress body the tests build. A server [db] contract test
+      (server/tests/kb/test_web_fixture_db.py, paired with SRV-KB) builds a world through the routes and asserts, for
+      each route entry, that the fixture holds exactly the keys of the route's real body at every level with the same
+      JSON types (values are synthetic), as VEC-MANAGE-2 does for the settings view; it checks `long.row` against the
+      sectors body's row and `long.sector` against the sector body, and skips `many`, `finding_body_max` and
+      `finding_body_stress_chars`; web/src/kb/contract.test.ts parses every route entry with the client's valibot
+      schemas.
+    file: spec/fixtures/WEB-KB/knowledge.json
 
 defers:
   - "Live `pages` evidence for `/concepts` (an `axe.json` entry, OPS-DOD FR-DOD-4/-5): e2e/web/live/slice.live.ts scans only `/` and `/lessons/{lesson_id}`; until a live producer scans `/concepts`, OPS-DOD kb.approve's a11y cell reports that page without evidence, while FR-KBUI-4's [browser] axe runs are its item evidence."
   - "A pending count on the header link (as FR-ACCOUNTS-4's badge)."
+  - "A future SRV-KB change: `GET /api/kb/findings/{finding_id}` returns, per citation, the locator the span resolves to now (spanref's `reanchored` answer), so FR-KBUI-7's \"Open passage\" can open a reanchored citation; until then that click ends in \"The passage could not be opened.\" (FR-KBUI-7's declared limitation)."
+  - "Live `pages` evidence (an `axe.json` entry, OPS-DOD FR-DOD-4/-5) for /knowledge and its pages: FR-KBUI-13's [browser] axe runs are the item evidence until a live producer scans them."
+
+# Promotion notes (2026-12-08, plan track B3, task V.kb-b3). The revision_b3 block's items (FR-KBUI-5..14, INV-KBUI-3..5,
+# VEC-KBUI-2, its defers and tests_planned) are now top-level keys. Its Opus review record (rounds 1 to 4, round 4
+# approve), its ADR notes and its depends_on list are kept in the revision's commit history (a76d3d45, da14b41f, 1ec935c6,
+# c940af75, 8f3a93c0). The block's `decisions` and `paired_changes` are kept below as comments.
+#
+# Routes used: only the ones in code (server/src/reader/kb/routes.py, server/src/reader/export/routes.py): GET
+# /api/kb/sectors, GET /api/kb/sector, GET /api/kb/findings/{id}, GET /api/kb/review, POST /api/kb/findings/{id}/accept
+# and /reject, GET /api/kb/turned, GET /api/export, and, for the owner only, POST /api/open (SRV-SEARCH) and GET
+# /api/materials (SRV-INGEST). No new server route is asked for. ADR-0015 and ADR-0017 are `proposed`: they are cited for
+# their names and intent only; if the owner rejects either, the items that cite it (FR-KBUI-9, FR-KBUI-10) go with it.
+#
+tests_planned:
+  - >-
+    add web/src/kb/knowledge-api.test.ts [unit]: each new route's exact request (method, path, query, body); valibot
+    validation of every response shape of SRV-KB FR-KB-22; FR-KBUI-12's codes and the generic message for an unknown value.
+  - >-
+    add web/src/kb/sectors.test.tsx, findings.test.tsx, review.test.tsx, turned.test.tsx and download.test.tsx [unit]:
+    the cases named in FR-KBUI-5 to FR-KBUI-11, owner and learner, over a fake API as concepts.test.tsx does.
+  - >-
+    add web/src/kb/knowledge-i18n.test.tsx [unit]: FR-KBUI-14's Russian rendering, mapped enums, `lang` and `bdi` cases.
+  - >-
+    add web/src/kb/contract.test.ts [unit] and server/tests/kb/test_web_fixture_db.py [db]: VEC-KBUI-2 against the
+    client's schemas and against the real route bodies.
+  - >-
+    add web/src/kb/Knowledge.stories.tsx [story]: the stories named in FR-KBUI-5 to FR-KBUI-10, each in Light and Dark
+    where FR-KBUI-5 to FR-KBUI-10 say so.
+  - >-
+    add e2e/web/kb/knowledge.spec.ts [browser]: FR-KBUI-13's matrix in auth-dark and auth-light at 1280, 1024 and 390 px,
+    with axe-core, the overflow, CSP and focus-outline checks, the Russian run, the learner walk, the request-log checks
+    of INV-KBUI-3 and the download tests of FR-KBUI-10; VEC-KBUI-2 is the shared fixture.
+  - >-
+    web/src/app/knowledge-route.test.tsx [unit] is WEB-UI's (its path is in WEB-UI's `paths`): it traces the paired
+    WEB-UI FR-UI-37, not FR-KBUI-11.
+
+# Promotion record (2026-12-08). The block's `paired_changes` and `decisions` are kept as comments:
+#   paired: WEB-UI FR-UI-37 (promoted in WEB-UI requirements); WEB-MANAGE FR-MANAGE-12 (promoted in WEB-MANAGE
+#     requirements; the defer "The full data export" leaves, note D3 and FR-MANAGE-8's Export line are updated);
+#     OPS-DOD kb.browse, kb.review, export.download and search.find (a11y items added, `missing` narrowed).
+#   decisions: 1 Navigation: one header entry "Knowledge" for every role and a local nav (FR-KBUI-11; WEB-UI FR-UI-37).
+#     2 Download placement: Settings → Account, "Your data" (FR-KBUI-10; WEB-MANAGE FR-MANAGE-12), not the account menu.
+#     3 GET /api/materials carries sha256, title, page_count (null until imported), status, language and deleted_at; it is
+#       owner-only (FR-KBUI-9, FR-KBUI-11). 4 The passage is cards[0].text of POST /api/open under the id and layer checks;
+#       owner-only (FR-KBUI-7). 5 missing is [{concept, sectors}], sectors possibly empty, non-empty only for prerequisite
+#       (FR-KBUI-9). 6 A plain link with a valueless download, no fetch; the failure cases are declared (FR-KBUI-10).
+#     7 Two screens: the findings review and the concept-batch review (FR-KBUI-11). 8 Orphaned findings are information
+#       only (FR-KBUI-8).

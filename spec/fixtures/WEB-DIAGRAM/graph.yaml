@@ -1,0 +1,42 @@
+# VEC-DIAGRAM-3 (WEB-DIAGRAM FR-DIAGRAM-12, INV-DIAGRAM-4; shared with SRV-LEARNER's grader, ADR-0047 Rework row 4).
+# Hand-built; expected values from ADR-0047 Decision 3 (graph items) and Decision 6 (drawn views).
+# Pairs are [from, to] of given node ids.
+#
+# graph: key K and response S over `nodes`. After deduplication, reversed = |{(a,b) in K\S : (b,a) in S\K}|,
+# missing = |K\S| - reversed, extra = |S\K| - reversed; outcome correct iff S = K, skipped when S is empty, else
+# incorrect. A refused response records nothing (`refused` names the code the client and the server give).
+# `generate: pairs:N` replaces the response with N distinct pairs over the nodes, in a fixed order.
+graph:
+  nodes: [a, b, c, d, e, f, g]
+  cases:
+    - { name: exact, key: [[a, b], [b, c]], response: [[a, b], [b, c]], outcome: correct, missing: 0, reversed: 0, extra: 0 }
+    - { name: exact in another order, key: [[a, b], [b, c]], response: [[b, c], [a, b]], outcome: correct, missing: 0, reversed: 0, extra: 0 }
+    - { name: missing, key: [[a, b], [b, c]], response: [[a, b]], outcome: incorrect, missing: 1, reversed: 0, extra: 0 }
+    - { name: reversed, key: [[a, b], [b, c]], response: [[a, b], [c, b]], outcome: incorrect, missing: 0, reversed: 1, extra: 0 }
+    - { name: extra, key: [[a, b]], response: [[a, b], [c, d]], outcome: incorrect, missing: 0, reversed: 0, extra: 1 }
+    - { name: mixed, key: [[a, b], [b, c], [c, d]], response: [[b, a], [c, d], [a, d]], outcome: incorrect, missing: 1, reversed: 1, extra: 1 }
+    - { name: antiparallel key answered one way, key: [[a, b], [b, a]], response: [[a, b]], outcome: incorrect, missing: 1, reversed: 0, extra: 0 }
+    - { name: antiparallel key answered both ways, key: [[a, b], [b, a]], response: [[b, a], [a, b]], outcome: correct, missing: 0, reversed: 0, extra: 0 }
+    - { name: duplicates in the response, key: [[a, b]], response: [[a, b], [a, b]], outcome: correct, missing: 0, reversed: 0, extra: 0 }
+    - { name: empty is skipped, key: [[a, b], [b, c]], response: [], outcome: skipped, missing: 2, reversed: 0, extra: 0 }
+    - { name: unknown node, key: [[a, b]], response: [[a, z]], refused: pair_unknown_node }
+    - { name: self-loop, key: [[a, b]], response: [[a, a]], refused: pair_self_loop }
+    - { name: 33 pairs, key: [[a, b]], generate: "pairs:33", refused: pairs_too_many }
+    - { name: 32 pairs, key: [[a, b]], generate: "pairs:32", outcome: incorrect, missing: 0, reversed: 0, extra: 31 }
+
+# drawn: the edges a completion or draw view hid (`hidden`, with their rel) and the pairs the learner drew. Merge:
+# directed edges with the same (from, to) are one directed pair; a contrasts edge between nodes that also have a hidden
+# directed edge (either direction) adds no pair; a lone contrasts edge is an undirected pair. Matching: drawn pairs
+# match hidden directed pairs exactly first, then each undirected pair takes a remaining drawn pair in either direction,
+# then missing, reversed and extra are counted over what is left as for a graph item.
+drawn:
+  - { name: "A contrasts B with B causes A, drawn (B, A)", hidden: [[A, B, contrasts], [B, A, causes]], drawn: [[B, A]], missing: 0, reversed: 0, extra: 0 }
+  - { name: "A contrasts B with B causes A, drawn (A, B)", hidden: [[A, B, contrasts], [B, A, causes]], drawn: [[A, B]], missing: 0, reversed: 1, extra: 0 }
+  - { name: "A contrasts B with B causes A, drawn both", hidden: [[A, B, contrasts], [B, A, causes]], drawn: [[A, B], [B, A]], missing: 0, reversed: 0, extra: 1 }
+  - { name: "A contrasts B alone, drawn (B, A)", hidden: [[A, B, contrasts]], drawn: [[B, A]], missing: 0, reversed: 0, extra: 0 }
+  - { name: "A contrasts B alone, drawn (A, B)", hidden: [[A, B, contrasts]], drawn: [[A, B]], missing: 0, reversed: 0, extra: 0 }
+  - { name: "A contrasts B alone, nothing drawn", hidden: [[A, B, contrasts]], drawn: [], missing: 1, reversed: 0, extra: 0 }
+  - { name: "B contrasts A with A causes B, drawn (A, B)", hidden: [[B, A, contrasts], [A, B, causes]], drawn: [[A, B]], missing: 0, reversed: 0, extra: 0 }
+  - { name: "two rels on one pair merge", hidden: [[A, B, causes], [A, B, produces]], drawn: [[A, B]], missing: 0, reversed: 0, extra: 0 }
+  - { name: "directed missing, reversed and extra", hidden: [[A, B, causes], [B, C, flows_to], [C, D, part_of]], drawn: [[B, A], [C, D], [A, D]], missing: 1, reversed: 1, extra: 1 }
+  - { name: "lone contrasts takes one of two drawn pairs", hidden: [[A, B, contrasts]], drawn: [[A, B], [B, A]], missing: 0, reversed: 0, extra: 1 }

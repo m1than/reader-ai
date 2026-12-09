@@ -1,0 +1,345 @@
+{
+  "_source": "VEC-KBUI-2: synthetic bodies of the routes WEB-KB revision B3 reads (no book text, no real person). Shapes follow server/src/reader/kb/routes.py (_sector_row, get_sector, _row, get_finding, get_review, _review, get_turned), server/src/reader/ingest/routes.py (list_materials, _config_entry, _upload_entry), server/src/reader/search/opening.py open_ with cards.py to_json, server/src/reader/export/routes.py export and reader.api.http error. The server contract test compares keys and JSON types with the real route bodies; values are synthetic. `many` tells the tests how to build the 200-of-230 sector page from `sector.findings[0]`.",
+  "material": "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
+  "sectors_top": {
+    "sectors": [
+      { "id": "bitcoin", "title": "Bitcoin", "origin": "taxonomy", "children": 2, "findings": 5 },
+      { "id": "cryptography", "title": "Криптография", "origin": "finding", "children": 0, "findings": 1 },
+      { "id": "my-notes", "title": "My notes <b>x</b> ‮evil", "origin": "user", "children": 0, "findings": 0 }
+    ]
+  },
+  "long": {
+    "_note": "FR-KBUI-13's long sector: a 96-character id (SRV-KB's limit, three levels) and a 200-character title (SECTOR_TITLE_CHARS). `parent` of `sector` is the id without its last segment.",
+    "row": { "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccc", "title": "LongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongs", "origin": "user", "children": 0, "findings": 0 },
+    "sector": {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccc",
+      "title": "LongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongsectortitleLongs",
+      "origin": "user",
+      "parent": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "children": [],
+      "related": [],
+      "findings": [],
+      "findings_total": 0
+    }
+  },
+  "sectors_children": {
+    "sectors": [
+      { "id": "bitcoin/wallets", "title": "Wallets", "origin": "taxonomy", "children": 1, "findings": 21 },
+      { "id": "bitcoin/scripts", "title": "Scripts", "origin": "taxonomy", "children": 0, "findings": 1 }
+    ]
+  },
+  "sectors_empty": { "sectors": [] },
+  "sector": {
+    "id": "bitcoin/wallets/hd",
+    "title": "Иерархические кошельки",
+    "origin": "taxonomy",
+    "parent": "bitcoin/wallets",
+    "children": [],
+    "related": ["cryptography", "bitcoin/scripts"],
+    "findings": [
+      {
+        "id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+        "kind": "definition",
+        "body": "Усиленная деривация не позволяет вывести дочерний закрытый ключ из открытого ключа родителя.",
+        "origin": "pipeline",
+        "author": "agent",
+        "status": "reviewed",
+        "state": "active",
+        "verified": true,
+        "credibility": 5,
+        "lesson_id": "33333333-3333-4333-8333-333333333333",
+        "cell_id": "c-07",
+        "sectors": ["bitcoin/wallets/hd"],
+        "concepts": ["con:hardened-derivation"],
+        "created_at": "2026-12-03T10:00:00+00:00",
+        "decided_at": "2026-12-03T12:00:00+00:00"
+      },
+      {
+        "id": "2c3d4e5f-6071-4b8c-9d0e-1f2a3b4c5d6e",
+        "kind": "tradeoff",
+        "body": "A single seed is easy to back up, but one leak exposes every derived key.",
+        "origin": "learner",
+        "author": "learner",
+        "status": "reviewed",
+        "state": "active",
+        "verified": false,
+        "credibility": null,
+        "lesson_id": null,
+        "cell_id": null,
+        "sectors": ["bitcoin/wallets/hd", "cryptography"],
+        "concepts": [],
+        "created_at": "2026-12-02T09:00:00+00:00",
+        "decided_at": null
+      }
+    ],
+    "findings_total": 2
+  },
+  "sector_empty": {
+    "id": "my-notes",
+    "title": "My notes",
+    "origin": "user",
+    "parent": null,
+    "children": [],
+    "related": [],
+    "findings": [],
+    "findings_total": 0
+  },
+  "many": { "rows": 200, "findings_total": 230, "from": "sector.findings[0]", "id": "a fresh canonical UUID per row" },
+  "finding": {
+    "id": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
+    "kind": "definition",
+    "body": "Усиленная деривация не позволяет вывести дочерний закрытый ключ из открытого ключа родителя.",
+    "origin": "pipeline",
+    "author": "agent",
+    "status": "reviewed",
+    "state": "active",
+    "verified": true,
+    "credibility": 5,
+    "lesson_id": "33333333-3333-4333-8333-333333333333",
+    "cell_id": "c-07",
+    "sectors": ["bitcoin/wallets/hd"],
+    "concepts": ["con:hardened-derivation", "con:bip-32"],
+    "created_at": "2026-12-03T10:00:00+00:00",
+    "decided_at": "2026-12-03T12:00:00+00:00",
+    "superseded_by": [],
+    "citations": [
+      { "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p12:0-240", "quote_sha256": "0101010101010101010101010101010101010101010101010101010101010101", "live": true },
+      { "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p12:240-480", "quote_sha256": "0202020202020202020202020202020202020202020202020202020202020202", "live": true },
+      { "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p13:0-120", "quote_sha256": "0303030303030303030303030303030303030303030303030303030303030303", "live": true },
+      { "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p13:120-360#2", "quote_sha256": "0404040404040404040404040404040404040404040404040404040404040404", "live": true },
+      { "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p14:0-90", "quote_sha256": "0505050505050505050505050505050505050505050505050505050505050505", "live": true },
+      { "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p15:10-200", "quote_sha256": "0606060606060606060606060606060606060606060606060606060606060606", "live": true },
+      { "spn": "spn:9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0:p2:0-50", "quote_sha256": "0707070707070707070707070707070707070707070707070707070707070707", "live": false },
+      { "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p99999:0-9999999999", "quote_sha256": "0808080808080808080808080808080808080808080808080808080808080808", "live": true }
+    ],
+    "links": [
+      { "id": "aaaaaaaa-0000-4000-8000-000000000001", "type": "supports", "direction": "out", "other": { "finding": "2c3d4e5f-6071-4b8c-9d0e-1f2a3b4c5d6e" } },
+      { "id": "aaaaaaaa-0000-4000-8000-000000000002", "type": "depends_on", "direction": "out", "other": { "finding": "4e5f6071-8293-4d0e-8f1a-2b3c4d5e6f70" } },
+      { "id": "aaaaaaaa-0000-4000-8000-000000000003", "type": "contradicts", "direction": "in", "other": { "finding": "5f607182-93a4-4e1f-8a2b-3c4d5e6f7081" } },
+      { "id": "aaaaaaaa-0000-4000-8000-000000000004", "type": "depends_on", "direction": "in", "other": { "finding": "60718293-a4b5-4f2a-9b3c-4d5e6f708192" } }
+    ]
+  },
+  "finding_superseded": {
+    "id": "2c3d4e5f-6071-4b8c-9d0e-1f2a3b4c5d6e",
+    "kind": "tradeoff",
+    "body": "A single seed is easy to back up, but one leak exposes every derived key.",
+    "origin": "learner",
+    "author": "learner",
+    "status": "reviewed",
+    "state": "superseded",
+    "verified": false,
+    "credibility": null,
+    "lesson_id": null,
+    "cell_id": null,
+    "sectors": ["bitcoin/wallets/hd", "cryptography"],
+    "concepts": [],
+    "created_at": "2026-12-02T09:00:00+00:00",
+    "decided_at": null,
+    "superseded_by": ["718293a4-b5c6-4a3b-8c4d-5e6f708192a3"],
+    "citations": [
+      { "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p12:0-240", "quote_sha256": "0101010101010101010101010101010101010101010101010101010101010101", "live": true }
+    ],
+    "links": [
+      { "id": "aaaaaaaa-0000-4000-8000-000000000005", "type": "supersedes", "direction": "in", "other": { "finding": "718293a4-b5c6-4a3b-8c4d-5e6f708192a3" } },
+      { "id": "aaaaaaaa-0000-4000-8000-000000000001", "type": "supports", "direction": "in", "other": { "finding": "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d" } }
+    ]
+  },
+  "finding_body_max": "Усиленная деривация защищает дочерние ключи; Усиленная деривация защищает дочерние ключи; Усиленная деривация защищает дочерние ключи; Усиленная деривация защищает дочерние ключи; Усиленная деривация защищает дочерние ключи; Усиленная дерив",
+  "finding_body_stress_chars": 4000,
+  "review": {
+    "proposed": [
+      {
+        "id": "8293a4b5-c6d7-4b4c-9d5e-6f708192a3b4",
+        "kind": "conclusion",
+        "body": "BIP-32 пути с усиленной деривацией используют индексы от 2^31.",
+        "origin": "pipeline",
+        "author": "agent",
+        "status": "proposed",
+        "state": "proposed",
+        "verified": true,
+        "credibility": 4,
+        "lesson_id": "33333333-3333-4333-8333-333333333333",
+        "cell_id": "c-09",
+        "sectors": ["bitcoin/wallets/hd"],
+        "concepts": ["con:bip-32"],
+        "created_at": "2026-12-04T08:00:00+00:00",
+        "decided_at": null
+      },
+      {
+        "id": "93a4b5c6-d7e8-4c5d-8e6f-708192a3b4c5",
+        "kind": "open_question",
+        "body": "Does a watch-only wallet <b>x</b> ‮ need the chain code of every account?",
+        "origin": "mcp",
+        "author": "agent",
+        "status": "proposed",
+        "state": "proposed",
+        "verified": false,
+        "credibility": null,
+        "lesson_id": null,
+        "cell_id": null,
+        "sectors": ["bitcoin/wallets"],
+        "concepts": [],
+        "created_at": "2026-12-05T08:00:00+00:00",
+        "decided_at": null
+      }
+    ],
+    "orphaned": [
+      {
+        "id": "a4b5c6d7-e8f9-4d6e-9f70-8192a3b4c5d6",
+        "kind": "measurement",
+        "body": "Deriving 1,000 child keys took 40 ms on the reference machine.",
+        "origin": "pipeline",
+        "author": "agent",
+        "status": "reviewed",
+        "state": "orphaned",
+        "verified": true,
+        "credibility": 3,
+        "lesson_id": null,
+        "cell_id": null,
+        "sectors": ["bitcoin/wallets/hd"],
+        "concepts": [],
+        "created_at": "2026-11-30T08:00:00+00:00",
+        "decided_at": "2026-12-01T08:00:00+00:00"
+      }
+    ],
+    "proposed_total": 2,
+    "orphaned_total": 1
+  },
+  "review_empty": { "proposed": [], "orphaned": [], "proposed_total": 0, "orphaned_total": 0 },
+  "accept": { "status": "reviewed" },
+  "reject": { "status": "rejected" },
+  "turned": {
+    "material": "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
+    "registry_version": 4,
+    "sections": [
+      { "seq": 0, "level": 1, "title": "Глава 1. Ключи", "pages": [1, 20], "findings": 0, "sectors": [], "concepts": [], "mark": "no_findings", "missing": [] },
+      { "seq": 1, "level": 2, "title": "1.1 Seeds", "pages": [3, 3], "findings": 1, "sectors": ["bitcoin/wallets"], "concepts": [], "mark": "no_concepts", "missing": [] },
+      { "seq": 2, "level": 2, "title": "1.2 Иерархические кошельки", "pages": [4, 12], "findings": 3, "sectors": ["bitcoin/wallets/hd"], "concepts": ["con:bip-32"], "mark": "skim", "missing": [] },
+      { "seq": 3, "level": 3, "title": "1.2.1 Hardened derivation", "pages": [13, 15], "findings": 2, "sectors": ["bitcoin/wallets/hd"], "concepts": ["con:hardened-derivation"], "mark": "prerequisite", "missing": [
+        { "concept": "con:extended-keys", "sectors": ["bitcoin/wallets/hd", "cryptography"] },
+        { "concept": "con:elliptic-curves", "sectors": [] }
+      ] },
+      { "seq": 4, "level": 2, "title": "1.3 Scripts", "pages": [16, 20], "findings": 1, "sectors": ["bitcoin/scripts"], "concepts": ["con:script"], "mark": "read", "missing": [] },
+      { "seq": 5, "level": 9, "title": "1.3.1.1.1.1.1.1 A very deep heading", "pages": null, "findings": 0, "sectors": [], "concepts": [], "mark": "no_findings", "missing": [] }
+    ]
+  },
+  "turned_empty": {
+    "material": "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
+    "registry_version": 0,
+    "sections": []
+  },
+  "materials": {
+    "materials": [
+      {
+        "id": "fixture-book",
+        "language": "ru",
+        "license": "personal-use",
+        "sha256": "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
+        "status": "imported",
+        "converter_version": "docling-2.151.1+r3",
+        "page_count": 412,
+        "span_count": 9120,
+        "outline_count": 64,
+        "pages_without_text": [],
+        "source": "config",
+        "title": "Книга о кошельках",
+        "version": 1,
+        "deleted_at": null,
+        "courses": [{ "course_id": "44444444-4444-4444-8444-444444444444", "title": "Bitcoin wallets" }]
+      },
+      {
+        "id": "up-9f8e7d6c5b4a",
+        "language": "en",
+        "license": "personal-use",
+        "sha256": "9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0",
+        "status": "queued",
+        "converter_version": null,
+        "page_count": null,
+        "span_count": null,
+        "outline_count": null,
+        "pages_without_text": null,
+        "source": "upload",
+        "title": "notes.pdf",
+        "version": null,
+        "deleted_at": null,
+        "courses": [],
+        "upload": {
+          "id": "55555555-5555-4555-8555-555555555555",
+          "material_id": "up-9f8e7d6c5b4a",
+          "filename": "notes.pdf",
+          "size": 1048576,
+          "language": "en",
+          "state": "queued",
+          "code": null,
+          "pages_done": 0,
+          "pages_total": null,
+          "attempts": 0,
+          "created_at": "2026-12-06T08:00:00+00:00",
+          "retry": false
+        }
+      }
+    ],
+    "inbox_retained_bytes": 0
+  },
+  "open": {
+    "brain_version": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    "policy_version": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+    "budget": 2000,
+    "cards": [
+      {
+        "id": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p12:0-240",
+        "layer": "L1",
+        "title": "1.2 Иерархические кошельки",
+        "text": "Синтетический отрывок для теста: усиленный дочерний ключ выводится только из закрытого ключа родителя.",
+        "cite": [{ "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p12:0-240", "quote_sha256": "0101010101010101010101010101010101010101010101010101010101010101" }],
+        "source": { "id": "src:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", "role": null, "as_of": null, "reliability": null, "license": "personal-use" },
+        "next": [],
+        "judged": false,
+        "more": true
+      }
+    ]
+  },
+  "open_moved": {
+    "brain_version": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    "policy_version": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+    "budget": 2000,
+    "cards": [
+      {
+        "id": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p12:0-240",
+        "layer": "L1",
+        "title": "1.2 Иерархические кошельки",
+        "text": "Another synthetic span now sits at the old locator; the page must not show it.",
+        "cite": [{ "spn": "spn:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b:p12:0-240", "quote_sha256": "0909090909090909090909090909090909090909090909090909090909090909" }],
+        "source": { "id": "src:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b", "role": null, "as_of": null, "reliability": null, "license": "personal-use" },
+        "next": [],
+        "judged": false
+      }
+    ]
+  },
+  "open_empty": {
+    "brain_version": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    "policy_version": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+    "budget": 2000,
+    "cards": []
+  },
+  "export": {
+    "ok": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/zip",
+        "Content-Disposition": "attachment; filename=\"reader-export-owner-2026-12-08.zip\"",
+        "Cache-Control": "no-store"
+      }
+    },
+    "failed": { "status": 500, "body": { "error": "blob_unavailable" } }
+  },
+  "errors": {
+    "sector_not_found": { "status": 404, "body": { "error": "sector_not_found" } },
+    "finding_not_found": { "status": 404, "body": { "error": "finding_not_found" } },
+    "finding_decided": { "status": 409, "body": { "error": "finding_decided" } },
+    "turned_not_found": { "status": 404, "body": { "error": "not_found" } },
+    "open_not_found": { "status": 404, "body": { "error": "not_found" } },
+    "materials_owner_only": { "status": 403, "body": { "error": "owner_only" } },
+    "unauthenticated": { "status": 401, "body": { "error": "unauthenticated" } }
+  }
+}

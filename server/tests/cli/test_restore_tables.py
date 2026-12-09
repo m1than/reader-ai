@@ -40,7 +40,8 @@ DATA_TABLES = (
     "compile_runs", "compile_steps", "course_plans", "courses", "diagnoses", "freshness_reports",
     "goal_calls", "goal_intakes", "goal_reasks", "goal_turns", "ingests", "learner_goals",
     "judge_inputs", "judge_outputs", "judge_prompt_proposals", "judge_requests", "kb_aliases", "kb_batches",
-    "kb_concepts", "kb_edges", "kb_registries", "learner_events", "learner_routes", "lesson_bookmarks",
+    "kb_concepts", "kb_edges", "kb_findings", "kb_links", "kb_registries", "kb_sectors", "learner_events",
+    "learner_routes", "lesson_bookmarks", "mcp_tokens",
     "lesson_notes", "lesson_progress", "lesson_revision_stages", "lesson_revisions", "lessons",
     "manifest_entries", "material_bibliography", "material_outline", "material_spans", "materials",
     "obs_bench_results", "obs_eval_records", "obs_eval_runs", "obs_eval_scores", "overlays", "owner_labels",
@@ -48,6 +49,12 @@ DATA_TABLES = (
     "search_embeds", "search_span_vectors", "seq_maps", "sessions", "settings_overrides", "signup_attempts",
     "span_prefixes", "span_seq_map", "span_tags", "study_plans", "tutor_questions", "uploads",
     "webauthn_credentials",
+    # owner data: SRV-PIPELINE (sector_proposals, course_sectors), SRV-RECALL (recall_settings)
+    "course_sectors", "recall_settings", "sector_proposals",
+    # owner data: SRV-EVENTS (events); SRV-NOTIFY (notify_links, notify_prefs, notify_link_tokens, deliveries)
+    "events", "notify_links", "notify_prefs", "notify_link_tokens", "notify_deliveries",
+    # owner data: SRV-HABIT (habit_intentions, habit_cues, habit_entries; owner_id: true)
+    "habit_cues", "habit_entries", "habit_intentions",
 )  # fmt: skip
 
 

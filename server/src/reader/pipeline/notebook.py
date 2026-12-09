@@ -1,6 +1,7 @@
 """The model's compact notebook form and the lesson notebook built from it (SRV-PIPELINE FR-PIPELINE-3, -7).
 
-The model writes `{"cells": [{id, kind, source, sectors?, <kind fields>}]}` with citations as
+The model writes `{"teaches": [...], "cells": [{id, kind, source, sectors?, <kind fields>}]}` (FR-PIPELINE-30)
+with citations as
 `{"span": "s<k>"}` or `{"url", "retrieved"}`. Code expands aliases (page and title from the span, never from
 the model), stamps each cell's provenance, carries over the previous revision's `notes` cells, and validates
 the result with SRV-LESSON's schema; anything invalid is `output_invalid`.
@@ -135,13 +136,16 @@ def build(
     for cell in (previous or {}).get("cells", []):
         if cell.get("metadata", {}).get("reader", {}).get("kind") == "notes" and cell["id"] not in ids:
             cells.append(copy.deepcopy(cell))  # SRV-LESSON INV-LESSON-3: notes cells are never removed
+    reader: dict[str, Any] = {"lesson_format": 1, "title": title}
+    if "teaches" in compact:  # FR-PIPELINE-30: as written; SRV-LESSON's schema judges it (output_invalid)
+        reader["teaches"] = copy.deepcopy(compact["teaches"])
     notebook = {
         "nbformat": 4,
         "nbformat_minor": 5,
         "metadata": {
             "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
             "language_info": {"name": "python"},
-            "reader": {"lesson_format": 1, "title": title},
+            "reader": reader,
         },
         "cells": cells,
     }
@@ -192,6 +196,9 @@ def to_compact(notebook: Mapping[str, Any], aliases: Mapping[str, Span]) -> dict
         cells.append(
             {"id": cell["id"], **reader, "source": "".join(source) if isinstance(source, list) else source}
         )
+    teaches = notebook.get("metadata", {}).get("reader", {}).get("teaches")
+    if teaches is not None:  # FR-PIPELINE-30: the round trip keeps it
+        return {"teaches": list(teaches), "cells": cells}
     return {"cells": cells}
 
 

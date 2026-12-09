@@ -53,7 +53,7 @@ for (const width of WIDTHS) {
     await collectViolations(page);
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/lessons');
     const row = ROW(page);
     await expect(row.getByText('not compiled yet', { exact: true })).toBeVisible();
     expect(await serious(page)).toEqual([]);
@@ -97,7 +97,7 @@ test(`a stopped compile of a drafted lesson, ${scheme}: the link, the chip, its 
   await page.emulateMedia({ colorScheme: scheme });
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/lessons');
     const row = ROW(page);
     await expect(row.getByRole('link', { name: TITLE })).toBeVisible();
     await expect(row.getByText(CHIP)).toBeVisible();

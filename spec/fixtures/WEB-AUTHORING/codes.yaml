@@ -1,0 +1,144 @@
+# VEC-AUTHORING-2: every code the WEB-AUTHORING screens show, with its screen and the server line that raises or stores it.
+# Each `source` was checked against server/src on V/web-authoring (2026-12-08). `text_en` is the English copy; the Russian
+# copy is checked for presence by web/src/authoring/messages.test.ts.
+
+codes:
+  - code: proposal_input_too_large
+    kind: refusal
+    stored_as: sector_proposals.refused
+    source: server/src/reader/pipeline/sectors.py:237
+    screen: G1 (FR-AUTHORING-6)
+    text_en: "The course is too large to propose sectors for."
+  - code: budget_exhausted
+    kind: refusal
+    stored_as: compile_runs.budget_refused (run state budget_exhausted) and sector_proposals.refused (the proposal's own run cap)
+    source: server/src/reader/pipeline/steps.py:823-827 (the run's budget_refused written; runs.py:60 maps it to its limit); server/src/reader/pipeline/sectors.py:262 with server/src/reader/agent/ledger.py:64 (the proposal's $1 run cap, Caps.run_code)
+    screen: G2 run status line (FR-AUTHORING-7, -9; describeRun, the copy of FR-UI-15); G1 refused (FR-AUTHORING-6)
+    text_en: "it reached its $<cap_usd> cap"
+    text_en_g1: "The proposal reached its cost limit."  # the proposal body carries no cap, so the G1 text names none
+  - code: task_budget_exhausted
+    kind: refusal
+    stored_as: compile_runs.budget_refused and sector_proposals.refused
+    source: server/src/reader/agent/errors.py:28
+    screen: G1 (refused) and the G2 run status line (describeRun, FR-UI-15's copy)
+    text_en: "a stage reached its own budget"
+  - code: monthly_budget_exhausted
+    kind: refusal
+    stored_as: compile_runs.budget_refused and sector_proposals.refused
+    source: server/src/reader/agent/errors.py:29
+    screen: G1 (refused) and the G2 run status line (describeRun, FR-UI-15's copy)
+    text_en: "the monthly budget is used up"
+  - code: daily_budget_exhausted
+    kind: refusal
+    stored_as: compile_runs.budget_refused and sector_proposals.refused
+    source: server/src/reader/agent/errors.py:30
+    screen: G1 (refused) and the G2 run status line (describeRun, FR-UI-15's copy)
+    text_en: "the daily budget is used up"
+  - code: no_plan
+    kind: error_409
+    stored_as: none (HTTP answer of POST sectors/proposals)
+    source: server/src/reader/pipeline/gates.py:172
+    screen: G1 propose (FR-AUTHORING-5)
+    text_en: "This course has no plan yet."
+  - code: lesson_inactive
+    kind: error_409
+    stored_as: none (HTTP answer)
+    source: server/src/reader/pipeline/gates.py:60 (sectors GET and POST, FR-AUTHORING-2, -5); server/src/reader/pipeline/runs.py:152 (publish, FR-AUTHORING-8)
+    screen: G1 (archived text, controls hidden) and G2 publish (disabled)
+    text_en: "This course is archived; sectors cannot change. / This lesson is skipped or its course archived; it cannot be published."
+  - code: proposal_not_ready
+    kind: error_409
+    stored_as: none (HTTP answer of approve or reject)
+    source: server/src/reader/pipeline/gates.py:265
+    screen: "G1 decision (FR-AUTHORING-4): re-read, no banner"
+    text_en: ""
+  - code: proposal_decided
+    kind: error_409
+    stored_as: none (HTTP answer of approve or reject)
+    source: server/src/reader/pipeline/gates.py:267
+    screen: "G1 decision (FR-AUTHORING-4): status line"
+    text_en: "This proposal was already decided or replaced."
+  - code: proposal_stale
+    kind: error_409
+    stored_as: none (HTTP answer of approve)
+    source: server/src/reader/pipeline/gates.py:270
+    screen: G1 decision (FR-AUTHORING-4)
+    text_en: "The lessons changed after this proposal; propose again."
+  - code: not_publishable
+    kind: error_409
+    stored_as: g2_state (derived)
+    source: server/src/reader/pipeline/runs.py:334; server/src/reader/pipeline/routes.py:38
+    screen: "G2 not_publishable reason line (FR-AUTHORING-7) and G2 publish (FR-AUTHORING-8): re-read"
+    text_en: "The review did not pass, so this revision cannot be published."
+  - code: stale
+    kind: error_409
+    stored_as: g2_state (derived)
+    source: server/src/reader/pipeline/runs.py:341; server/src/reader/pipeline/routes.py:39
+    screen: "G2 publish (FR-AUTHORING-8): stale rule"
+    text_en: "The lesson changed after this compile."
+  - code: not_finished
+    kind: error_409
+    stored_as: none (HTTP answer of publish)
+    source: server/src/reader/pipeline/gates.py:326; server/src/reader/pipeline/routes.py:40
+    screen: "G2 publish (FR-AUTHORING-8): re-read"
+    text_en: "This compile has not finished yet."
+  - code: labs.binding
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:89
+    screen: G2 not_publishable list (FR-AUTHORING-7)
+    text_en: "A lab in the lesson is not the one that was verified."
+  - code: labs.unverified
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:91
+    screen: G2 not_publishable list
+    text_en: "A lab in the lesson has not been verified."
+  - code: claims.uncited
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:112
+    screen: G2 not_publishable list
+    text_en: "A claim in the lesson has no source."
+  - code: claims.unsupported
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:113
+    screen: G2 not_publishable list
+    text_en: "A changed claim is not supported by its source."
+  - code: claims.blocking
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:114
+    screen: G2 not_publishable list
+    text_en: "A blocking finding is still open."
+  - code: stages.missing_rules
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:118 (CHECKS in g2.py:28)
+    screen: G2 not_publishable list
+    text_en: "The rules check has not run on the final lesson."
+  - code: stages.missing_lab_verification
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:118 (CHECKS in g2.py:28)
+    screen: G2 not_publishable list
+    text_en: "The lab verification has not run on the final lesson."
+  - code: stages.missing_fact_check
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:118 (CHECKS in g2.py:28)
+    screen: G2 not_publishable list
+    text_en: "The fact check has not run on the final lesson."
+  - code: stages.missing_adversarial_review
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:118 (CHECKS in g2.py:28)
+    screen: G2 not_publishable list
+    text_en: "The adversarial review has not run on the final lesson."
+  - code: deltas.mismatch
+    kind: g2_failing
+    stored_as: run body g2.failing
+    source: server/src/reader/pipeline/g2.py:120
+    screen: G2 not_publishable list
+    text_en: "The final lesson differs from the reviewed one."

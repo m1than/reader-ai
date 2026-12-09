@@ -15,6 +15,14 @@
   min-width: 0;
 }
 
+/* WEB-KB FR-KBUI-9: a book section's indent. Each level below the first moves one step up the library's spacing scale
+   (level 2 is --acme-space-1, level 3 --acme-space-2, ...), clamped at level 6 (five steps). */
+.kb-row[data-indent='1'] { padding-inline-start: var(--acme-space-1); }
+.kb-row[data-indent='2'] { padding-inline-start: var(--acme-space-2); }
+.kb-row[data-indent='3'] { padding-inline-start: var(--acme-space-3); }
+.kb-row[data-indent='4'] { padding-inline-start: var(--acme-space-4); }
+.kb-row[data-indent='5'] { padding-inline-start: var(--acme-space-5); }
+
 .kb-title {
   font-weight: 600;
 }

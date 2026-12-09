@@ -39,7 +39,10 @@ CHARS_PER_TOKEN = 2.0    # reserve estimate; measured 2.51 on L02's source (comp
 CLI_OVERHEAD_TOKENS = 7000  # the CLI's own prompt: 6,803 measured with the preset (compile-cost); margin over 1,000
 RECOVERY = 3             # bounds.cli_output_recovery_max: the CLI re-requests at most 3 times past the output cap
 REPORT_CHARS = 32000     # a planned revise's report: at most 16,000 tokens at 2 characters a token
-CALL_TIMEOUT_S = 1200    # chosen: 6x the slowest measured stage (190 s, compile-cost revise); a timeout voids the run
+# Chosen: a timeout voids the run. 2026-12-05: 1,200 s, 6x the slowest measured stage (190 s, compile-cost revise).
+# Re-measure 2026-12-06: 2,400 s. A 64,000-token call plus one recovery request is up to 128,000 output tokens, about
+# 1,020 s at the measured ~125 tokens/s (26,733 in 213 s; ~44,000 in 350 s), so 2,400 s is a 2.3x margin.
+CALL_TIMEOUT_S = 2400
 CHECK_ERRORS = (R.Invalid, TypeError, ValueError, KeyError, AttributeError, IndexError)
 
 
@@ -69,10 +72,17 @@ class Run:
         # A per-run first line keeps each run cold against the other run's 1-hour cache (README "Deviations"); within
         # a run every stage still shares the prefix, as in the shipped pipeline.
         self.head = f"Compile run {cfg['run_id']}.\n\n"
+        # Re-measure 2026-12-06 (README): `a1` false drops A1 (no plan, 0 planned concepts, no A1 prompt text), and
+        # `notebook_cap` sets max_output_tokens of draft and revise. Absent keys keep the 2026-12-05 configuration.
+        self.a1 = bool(cfg.get("a1", True))
+        nb_cap = int(cfg.get("notebook_cap", STAGES["draft"][1]))
+        self.stages = {**STAGES, "draft": (STAGES["draft"][0], nb_cap), "revise": (STAGES["revise"][0], nb_cap)}
         self.policy = R.a1_policy(cfg["catalogue"])
-        self.plan = R.skills_plan(self.policy)
+        if not self.a1:
+            self.policy["max_concepts"] = 0
+        self.plan = R.skills_plan(self.policy) if self.a1 else None
         self.instructions = {"draft": prompts.draft(self.plan), "revise": prompts.revise(self.plan),
-                             "fact_check": prompts.FACT_CHECK, "adversarial_review": prompts.REVIEW,
+                             "fact_check": prompts.FACT_CHECK, "adversarial_review": prompts.review(self.plan),
                              "prerequisites": prompts.PREREQUISITES}
         self.calls: list[dict[str, Any]] = []
 
@@ -80,7 +90,7 @@ class Run:
     def reserve(self, stage: str, prompt_chars: int) -> tuple[float, float]:
         """(R, R_rec): R bounds one response at the output cap with every input token at the 1-hour cache-write rate
         (the dearest input rate); R_rec bounds one recovery request, which also re-sends up to 3 capped outputs."""
-        model, cap = STAGES[stage]
+        model, cap = self.stages[stage]
         p = self.prices[model]
         tokens = math.ceil(prompt_chars / CHARS_PER_TOKEN) + CLI_OVERHEAD_TOKENS
         r = (tokens * p["cache_write_1h"] + cap * p["output"]) / 1e6
@@ -108,7 +118,7 @@ class Run:
         row with that bound precedes the call, and a call that returns no cost (an exception, a timeout) is booked
         at its bound for the caps only: it is a provider failure, so the run is void at once and no assumed cost
         reaches a formula term. Only output_invalid is retried (MAX_ATTEMPTS)."""
-        model, cap = STAGES[stage]
+        model, cap = self.stages[stage]
         system = f"{self.head}{self.source}\n\n{R.PREAMBLE}\n\n{self.instructions[stage]}"
         body = json.dumps(user, ensure_ascii=False)
         self.inv += 1
@@ -197,7 +207,7 @@ class Run:
     # -- the compile --------------------------------------------------------------------------------------------
     async def compile(self) -> dict[str, Any]:
         t0 = time.monotonic()
-        self.step("skills_plan", {"plan": self.plan})
+        self.step("skills_plan", {"plan": self.plan, "a1": self.a1})
         nb: dict[str, Any] | None = None
         strips: list[dict[str, Any]] = []
         stop, stop_stage, last_checks = None, None, []
@@ -206,7 +216,7 @@ class Run:
         try:
             _, (nb, strips), row = await self.stage("draft", {"lesson": self.cfg["lesson"]},
                                                      ["fact_check", "adversarial_review", "prerequisites"],
-                                                     STAGES["draft"][1] * 2, self.build)
+                                                     self.stages["draft"][1] * 2, self.build)
             row["parts"] = R.part_chars(nb)
             while True:
                 n = self.nb_chars(nb)
@@ -309,7 +319,8 @@ class Run:
                      "a1_rule_failures": sum(1 for x in fails if x["rule"] in A1_RULES or
                                              x["rule"] == "rule_check_error"),
                      "rule_names": sorted({x["rule"] for x in fails}),
-                     "a1_concepts_planned": len(R.a1_concepts(nb.get("teaches"))),
+                     "a1_concepts_planned": len(R.a1_concepts(
+                         nb.get("teaches"), self.policy.get("max_concepts", R.A1_MAX_CONCEPTS))),
                      "removed_pair_cells": len(removed), "arms": f["arms"], "arm_invariant": R.arm_invariant(f),
                      "parts": R.part_chars(nb)}
             self.step("findings", {k: final[k] for k in ("removed_pair_cells", "arm_invariant")})
@@ -317,6 +328,8 @@ class Run:
                                                     encoding="utf-8")
             (self.text / "F.json").write_text(json.dumps(f, ensure_ascii=False, indent=1), encoding="utf-8")
         summary = {"lesson": self.cfg["lesson"]["id"], "run_id": self.cfg["run_id"], "commit": self.cfg["commit"],
+                   "prereg": self.cfg.get("prereg"), "a1": self.a1,
+                   "notebook_cap": self.stages["draft"][1],
                    "inputs": self.cfg.get("inputs"), "source_sha256": self.source_sha256,
                    "source_chars": len(self.source), "spans": len(self.aliases), "cap_usd": self.cap,
                    "sdk": self.cfg.get("sdk"), "status": "measured" if stop in MEASURED_STOPS else "void",
@@ -341,7 +354,8 @@ async def compile_lesson(cfg: dict[str, Any], provider: Provider, numbers: Path,
     text.mkdir(parents=True, exist_ok=True)
     run = Run(cfg, provider, numbers, text)
     if cfg.get("source_sha256") and run.source_sha256 != cfg["source_sha256"]:
-        summary = {"run_id": cfg["run_id"], "commit": cfg["commit"], "status": "void", "stop": "source_mismatch",
+        summary = {"run_id": cfg["run_id"], "commit": cfg["commit"], "prereg": cfg.get("prereg"),
+                   "status": "void", "stop": "source_mismatch",
                    "total_cost_usd": 0.0, "calls": []}
         (numbers / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
         return summary

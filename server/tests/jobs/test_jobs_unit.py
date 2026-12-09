@@ -1,6 +1,6 @@
 """SRV-EVENTS [unit]: kinds, keys, lock ids, payload checks, the state machine, the status map, the logs.
 
-@trace FR-EVENTS-1 FR-EVENTS-2 FR-EVENTS-10 FR-EVENTS-12 FR-EVENTS-13 FR-EVENTS-14 FR-EVENTS-16
+@trace FR-EVENTS-1 FR-EVENTS-2 FR-EVENTS-10 FR-EVENTS-12 FR-EVENTS-13 FR-EVENTS-14 FR-EVENTS-16 FR-EVENTS-51
 @trace INV-EVENTS-5 INV-EVENTS-6 VEC-EVENTS-1 VEC-EVENTS-2 VEC-EVENTS-3
 """
 
@@ -146,6 +146,9 @@ def test_kind_modules_are_a_declared_list() -> None:
         "reader.agent.lane",  # FR-EVENTS-9 amended (ADR-0039 B7b)
         "reader.learner.jobs",  # SRV-LEARNER FR-LEARNER-22 paired change (FR-EVENTS-1 note)
         "reader.goal.jobs",  # SRV-GOAL FR-GOAL-9, -18 paired change (FR-EVENTS-1 note)
+        "reader.jobs.dev",  # SRV-EVENTS FR-EVENTS-46 (the stage-2 live check's dev.sleep)
+        "reader.notify.jobs",  # SRV-NOTIFY FR-NOTIFY-11 paired change (FR-EVENTS-1 note)
+        "reader.habit.jobs",  # SRV-HABIT FR-HABIT-11 (B4 wiring, FR-EVENTS-51): after reader.notify.jobs
     )
     assert list(jobs.load_kinds()) == [
         "ingest.import",
@@ -153,7 +156,9 @@ def test_kind_modules_are_a_declared_list() -> None:
         "ingest.seqmap", "ingest.reanchor", "ingest.gc", "ingest.gc_pack", "ingest.gc_overlay",
         "ingest.purge", "ingest.reconcile",
         "ingest.prefix",  # SRV-INGEST FR-INGEST-47 (FR-EVENTS-1's paired note, V.kl-prefixes)
-        "search.embed", "pipeline.stage", "pipeline.verify", "tutor.answer",
+        "search.embed", "pipeline.stage", "pipeline.verify",
+        "pipeline.sectors",  # SRV-PIPELINE FR-PIPELINE-34 (integration note 2026-12-08, FR-EVENTS-1)
+        "tutor.answer",
         "obs.feedback", "obs.prompts", "obs.retention",  # SRV-OBS FR-OBS-14, -15 (V.obs-analytics)
         "obs.setup", "obs.runs", "obs.bench", "obs.label", "obs.health",  # SRV-OBS phase 2 (FR-EVENTS-32)
         # SRV-OBS ADR-0039 (FR-EVENTS-32's paired note, V.kl-obs-spans)
@@ -162,8 +167,14 @@ def test_kind_modules_are_a_declared_list() -> None:
         "judge.find",
         "learner.diagnose", "learner.idle",  # SRV-LEARNER FR-LEARNER-22 (paired)
         "goal.turn", "goal.sweep",  # SRV-GOAL FR-GOAL-9, -18 (paired)
+        "dev.sleep",  # SRV-EVENTS FR-EVENTS-46
+        "notify.deliver", "notify.pump",  # SRV-NOTIFY FR-NOTIFY-11
+        "habit.cues", "habit.send_cue",  # SRV-HABIT FR-HABIT-11 (B4 wiring, FR-EVENTS-51)
     ]
     assert jobs.load_kinds()["judge.find"].key_retention_s == 86_400
+    for name in ("habit.cues", "habit.send_cue"):
+        kind = jobs.load_kinds()[name]
+        assert (kind.priority, kind.key_retention_s, kind.queue) == (100, 86_400, "habit"), name
 
 
 def test_start_hooks_are_the_declared_modules_on_worker_start() -> None:

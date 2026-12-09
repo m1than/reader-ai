@@ -1,4 +1,4 @@
-// @trace FR-MANAGE-3 INV-MANAGE-1 INV-MANAGE-2 INV-MANAGE-4 VEC-MANAGE-1
+// @trace FR-MANAGE-3 FR-AUTHORING-1 INV-MANAGE-1 INV-MANAGE-2 INV-MANAGE-4 VEC-MANAGE-1
 // WEB-MANAGE course actions on `/` through the app (AppRoot) against a fake API answering from VEC-MANAGE-1: the menu
 // per course state, each request's method, path and body, archive and delete with Undo, the Archived disclosure, the
 // learner's view and the GET-only request log of loading and keyboard walks.
@@ -9,7 +9,7 @@ import { fakeServer, refusal, type FakeServer } from './testkit';
 
 afterEach(cleanup);
 
-const mount = async (server: FakeServer, path = '/') => {
+const mount = async (server: FakeServer, path = '/lessons') => {
   const { AppRoot } = await load(() => import('../app/AppRoot'));
   await act(async () => {
     render(<AppRoot initialPath={path} fetch={server.fetch} navigateAway={vi.fn()} />);
@@ -39,11 +39,20 @@ describe('course menu (FR-MANAGE-3)', () => {
     await mount(server);
     await group('Fixture course');
     let menu = await openMenu('Fixture course');
-    expect(items(menu)).toEqual(['Rename', 'Edit description…', 'Change dates and pace…', 'Check source freshness', 'Move down', 'Archive', 'Delete…']);
+    expect(items(menu)).toEqual(['Rename', 'Edit description…', 'Change dates and pace…', 'Goal', 'Review sectors', 'Check source freshness', 'Move down', 'Archive', 'Delete…']);
     fireEvent.keyDown(menu, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     menu = await openMenu('Another course');
-    expect(items(menu)).toEqual(['Rename', 'Edit description…', 'Move up', 'Archive', 'Delete…']);
+    expect(items(menu)).toEqual(['Rename', 'Edit description…', 'Goal', 'Review sectors', 'Move up', 'Archive', 'Delete…']);
+  });
+
+  it('links Review sectors to the G1 route for each owner course (WEB-AUTHORING FR-AUTHORING-1, traced FR-MANAGE-3)', async () => {
+    const server = fakeServer();
+    await mount(server);
+    const menu = await openMenu('Fixture course');
+    const item = within(menu).getByRole('menuitem', { name: 'Review sectors' });
+    expect(item.getAttribute('href')).toBe('/courses/c-fixture/sectors');
+    expect(server.log.filter((r) => r.path.includes('/sectors'))).toEqual([]);
   });
 
   it('links the course’s source to its freshness card; no material, no item (WEB-FRESH FR-FRESHUI-8)', async () => {
@@ -133,7 +142,7 @@ describe('archive and delete with Undo (FR-MANAGE-3, INV-MANAGE-4)', () => {
     const navigateAway = vi.fn();
     const { AppRoot } = await load(() => import('../app/AppRoot'));
     await act(async () => {
-      render(<AppRoot initialPath="/" fetch={server.fetch} navigateAway={navigateAway} />);
+      render(<AppRoot initialPath="/lessons" fetch={server.fetch} navigateAway={navigateAway} />);
     });
     await choose(await openMenu('Fixture course'), 'Archive');
     await waitFor(() => expect(navigateAway).toHaveBeenCalledWith('/api/auth/signin'));

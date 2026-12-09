@@ -76,6 +76,9 @@ const CompileStatus = v.looseObject({
   refusals: v.array(v.string()),
   latest_sha256: v.nullable(sha),
   error: v.optional(v.nullable(v.string())),
+  // WEB-AUTHORING revision (WEB-UI FR-UI-15): read as received; an absent value or one the client does not map is null
+  // (CompileControl), so a new server value never fails the status.
+  g2_state: v.optional(v.nullable(v.string())),
 });
 const OpenRuns = v.object({ runs: v.array(CompileStatus) });
 const Started = v.object({ run_id: v.string() });

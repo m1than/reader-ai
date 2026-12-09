@@ -1,0 +1,50 @@
+# VEC-HABIT-3 — on-time session starts (FR-HABIT-7), hand-built. Days are offsets from 2026-01-01 in the zone
+# (Asia/Dubai); `starts` are session_start moments as (day, local "HH:MM"). The intention's current cue_time applies
+# to every day; a start counts as on time when it lies within ±30 minutes (inclusive) of the nearest cue instant (its
+# own day's, the day before's or the day after's); starts on days before `started_on` or after `today` are not
+# counted at all.
+
+cases:
+  - id: around-0800
+    cue_time: "08:00"
+    started_on: 0
+    today: 4
+    starts:
+      - { day: 0, at: "07:55" }   # 5 minutes early: on time
+      - { day: 1, at: "08:30" }   # +30: on time
+      - { day: 2, at: "08:31" }   # +31: late
+      - { day: 3, at: "07:29" }   # -31: early
+      - { day: 4, at: "20:00" }   # evening
+    expect: { sessions: 5, on_time: 2 }
+
+  - id: before-started-on
+    cue_time: "08:00"
+    started_on: 2
+    today: 3
+    starts:
+      - { day: 1, at: "08:00" }   # before the intention: not counted
+      - { day: 2, at: "08:00" }
+      - { day: 3, at: "09:00" }
+    expect: { sessions: 2, on_time: 1 }
+
+  - id: near-midnight
+    # A cue at 23:50: a start at 00:10 of day 2 is 20 minutes after day 1's cue instant, the nearest one: on time.
+    # A start at 00:21 of day 1 is 31 minutes after day 0's cue: not on time.
+    cue_time: "23:50"
+    started_on: 0
+    today: 2
+    starts:
+      - { day: 0, at: "23:40" }
+      - { day: 1, at: "00:21" }
+      - { day: 2, at: "00:10" }
+    expect: { sessions: 3, on_time: 2 }
+
+  - id: started-on-after-midnight
+    # The intention was set on day 1; a start at 00:10 on day 1 is 20 minutes after day 0's cue instant (a day before
+    # the intention existed). The nearest instant still decides: on time (pinned).
+    cue_time: "23:50"
+    started_on: 1
+    today: 1
+    starts:
+      - { day: 1, at: "00:10" }
+    expect: { sessions: 1, on_time: 1 }

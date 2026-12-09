@@ -60,7 +60,7 @@ def _world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, agents: bool = Tr
     world.keyring.items[("reader-ai", "claude-oauth-token")] = CANARIES["keychain"]
     world.keyring.items[DB] = CANARIES["db"]
     world.runner.on("op", "read", result=(CANARIES["op"] + "\n").encode())
-    stack(world, rendered(agents=agents), volume_exists=True)
+    stack(world, rendered(agents=agents, mcp=True), volume_exists=True)  # mcp_profile_revision: always active
     return world
 
 
@@ -95,6 +95,8 @@ def test_up_order_build_t0_resolve_watcher_ready_then_up(
         "agents",
         "--profile",
         "kernels",
+        "--profile",
+        "mcp",  # mcp_profile_revision (docker runtime)
         "-f",
         str(world.ctx.compose_file),
         "-f",
@@ -139,15 +141,18 @@ def test_compose_calls_take_the_override_on_stdin(tmp_path: Path, monkeypatch: p
     for tokens in (("config",), ("build",), ("up", "-d")):
         (argv,) = world.runner.argvs("docker", "compose", *tokens)
         call = next(c for c in world.runner.calls if c.argv == argv)
-        # FR-CLI-5: the default profile plus `kernels` (V.OPS-CLI-kernels) and, with a provider configured and
-        # the agent-proxy image present, `agents` (V.OPS-CLI-agents); sorted, before -f.
-        assert argv[:10] == [
+        # FR-CLI-5: the default profile plus `kernels` (V.OPS-CLI-kernels), `mcp` (mcp_profile_revision,
+        # always) and, with a provider configured and the agent-proxy image present, `agents`
+        # (V.OPS-CLI-agents); sorted, before -f.
+        assert argv[:12] == [
             "docker",
             "compose",
             "--profile",
             "agents",
             "--profile",
             "kernels",
+            "--profile",
+            "mcp",
             "-f",
             str(world.ctx.compose_file),
             "-f",

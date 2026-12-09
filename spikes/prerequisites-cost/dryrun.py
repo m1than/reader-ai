@@ -58,7 +58,7 @@ def choice(correct: int = 0) -> dict[str, Any]:
     return {"type": "choice", "options": ["option one", "option two", "option six"], "correct": correct}
 
 
-def notebook() -> dict[str, Any]:
+def notebook(a1: bool = True) -> dict[str, Any]:
     cells: list[dict[str, Any]] = [
         {"id": "pre", "kind": "diagnostic", "source": "", "routes": {"a": ["e-alpha"]},
          "questions": [{"id": "q1", "text": "Q?", "concepts": ["con:alpha"], "answer": choice()},
@@ -70,7 +70,7 @@ def notebook() -> dict[str, Any]:
         slug = con[4:]
         cells.append({"id": f"e-{slug}", "kind": "explain", "source": "text",
                       "claims": [{"id": "c1", "text": "claim", "citations": [{"span": f"s{n + 2}"}]}]})
-        if n < 4:
+        if n < 4 and a1:
             cells.append({"id": f"pp-{slug}", "kind": "principle_pair", "source": "", "concepts": [con],
                           "skill": "A1", "cases": [{"id": "a", "text": "short case one", "surface": "kitchen"},
                                                    {"id": "b", "text": "short case two", "surface": "harbour"}],
@@ -98,15 +98,17 @@ class Fake:
     consumed per call (the last repeats): ok | bad_nb | arms | unsupported | blocking | truncated | transient |
     invalid | budget_flag | budget_flag_bad | budget_recovery | dear | hang."""
 
-    def __init__(self, script: dict[str, list[str]], extra: float = 0.0, thinking: int | None = 0) -> None:
-        self.script, self.extra, self.thinking = script, extra, thinking
+    def __init__(self, script: dict[str, list[str]], extra: float = 0.0, thinking: int | None = 0,
+                 a1: bool = True) -> None:
+        self.script, self.extra, self.thinking, self.a1 = script, extra, thinking, a1
         self.n: dict[str, int] = {}
         self.calls: list[tuple[str, float, str]] = []
+        self.caps: list[tuple[str, int, str]] = []   # (stage, max_output_tokens, system prompt) per call
 
     @staticmethod
     def stage_of(system: str) -> str:
         for name, text in (("prerequisites", prompts.PREREQUISITES), ("fact_check", prompts.FACT_CHECK),
-                           ("adversarial_review", prompts.REVIEW)):
+                           ("adversarial_review", prompts.REVIEW), ("adversarial_review", prompts.REVIEW_NO_A1)):
             if system.endswith(text):
                 return name
         return "revise" if "You are revising" in system else "draft"
@@ -118,13 +120,18 @@ class Fake:
         plan = self.script.get(stage, ["ok"])
         how = plan[min(i, len(plan) - 1)]
         self.calls.append((stage, budget, system.split("\n", 1)[0]))
+        self.caps.append((stage, cap, system))
         if how == "hang":
             await asyncio.sleep(5)
         payload = json.loads(user)
         out: Any
         is_error, subtype, stop, messages = False, "success", "end_turn", 1
         if stage in ("draft", "revise"):
-            out = notebook()
+            out = notebook(self.a1)
+            if how == "pair":   # an A1 cell in a run without A1: the rules flag it (skill_unplanned)
+                out = notebook(self.a1)
+                out["cells"].insert(3, copy.deepcopy(next(c for c in notebook()["cells"]
+                                                          if c["kind"] == "principle_pair")))
             if how == "bad_nb":
                 out["cells"][-3]["items"] = [it for it in out["cells"][-3]["items"] if it["id"] != "i2-echo"]
             if how == "arms":
@@ -174,19 +181,25 @@ class Fake:
                 "thinking_tokens": self.thinking, "wall_s": 0.0}
 
 
-def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None) -> dict[str, Any]:
+def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None,
+           remeasure: bool = False) -> dict[str, Any]:
+    """The 2026-12-05 configuration, or with `remeasure` the keys driver.prep adds for the re-measure."""
     import yaml
     catalogue = yaml.safe_load((driver.REPO / "spec/fixtures/SRV-SKILLS/skills.yaml").read_text(encoding="utf-8"))
-    return {"run_id": run_id, "commit": "dry-run", "cap_usd": cap, "source_dir": str(src), "source_sha256": sha,
-            "lesson": {"id": "SYN", "title": "Synthetic", "sections": ["one"]}, "catalogue": catalogue,
-            "pricing": PRICES}
+    cfg = {"run_id": run_id, "commit": "dry-run", "cap_usd": cap, "source_dir": str(src), "source_sha256": sha,
+           "lesson": {"id": "SYN", "title": "Synthetic", "sections": ["one"]}, "catalogue": catalogue,
+           "pricing": PRICES}
+    if remeasure:
+        cfg |= {"prereg": driver.PREREG, "a1": driver.A1, "notebook_cap": driver.NOTEBOOK_CAP}
+    return cfg
 
 
 def run(tmp: Path, src: Path, run_id: str, script: dict[str, list[str]], cap: float = 8.0,
-        sha: str | None = None, extra: float = 0.0, thinking: int | None = 0) -> tuple[dict[str, Any], Fake]:
-    fake = Fake(script, extra, thinking)
-    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha), fake, tmp / "results" / run_id,
-                                            tmp / "text" / run_id))
+        sha: str | None = None, extra: float = 0.0, thinking: int | None = 0,
+        remeasure: bool = False) -> tuple[dict[str, Any], Fake]:
+    fake = Fake(script, extra, thinking, a1=not remeasure)
+    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha, remeasure), fake,
+                                            tmp / "results" / run_id, tmp / "text" / run_id))
     return s, fake
 
 
@@ -556,7 +569,7 @@ def driver_cases(tmp: Path, s: dict[str, dict[str, Any]]) -> None:
     low = {"budget": {"live_runs_usd": 66, "spent_usd": 55.0}}
     expect(driver.decide([], low, 0.0, "c1").startswith("blocked:live_runs_usd"), "below $16 left: refused")
     expect(driver.decide([s["loops"]], prog, 9.0, "c1").startswith("blocked:"), "lifetime cap blocks a run")
-    expect(driver.decide([s["failed"]], prog, 3.0, "c1").startswith("done:run 1 fails both"), "run 1 fails both")
+    expect(driver.decide([s["failed"]], prog, 3.0, "c1").startswith("done:run 1 fails every"), "run 1 fails both")
     expect(driver.decide([s["trunc"]], prog, 3.0, "c1") == "run", "a truncated run 1 still needs run 2")
     expect(driver.decide([s["loops"], s["limit"]], prog, 6.0, "c1").startswith("done:two"), "two measured: done")
     void = {"run_id": "v", "commit": "c1", "status": "void", "stop": "void_provider", "total_cost_usd": 1.0,
@@ -585,6 +598,81 @@ def driver_cases(tmp: Path, s: dict[str, dict[str, Any]]) -> None:
            and set(got["pricing"]) == {"claude-opus-5-5", "claude-sonnet-5-5"}, "prep writes the config")
 
 
+def remeasure_cases(tmp: Path, src: Path) -> None:
+    """Re-measure 2026-12-06 (README): no A1, draft and revise at 64,000 output tokens, runs tagged and judged apart
+    from the 2026-12-05 runs, which still count against the lifetime cap."""
+    # the configuration reaches the model: caps per stage, no A1 text, the review without A1's questions
+    s, f = run(tmp, src, "m01-clean", {"draft": ["ok"]}, remeasure=True)
+    caps = {st: c for st, c, _ in f.caps}
+    expect(s["status"] == "measured" and s["stop"] == "passed" and s["prereg"] == driver.PREREG
+           and s["a1"] is False and s["notebook_cap"] == 64000, "m01 a clean no-A1 run, tagged")
+    expect(caps == {"draft": 64000, "fact_check": 16000, "adversarial_review": 16000, "prerequisites": 16000},
+           "m01 draft at 64,000; the other stages keep their caps")
+    expect(all("principle_pair" not in sysp and "far-case" not in sysp and "Skill plan" not in sysp
+               for _, _, sysp in f.caps), "m01 no A1 text in any prompt")
+    expect(s["final"]["a1_concepts_planned"] == 0 and s["final"]["rules_failures"] == 0
+           and s["final"]["removed_pair_cells"] == 0, "m01 final: 0 planned A1 concepts, 0 rule failures")
+    # an A1 cell drafted anyway fails the rules (skill_unplanned), and the revise runs at 64,000
+    s2, f2 = run(tmp, src, "m02-pair", {"draft": ["pair"]}, remeasure=True)
+    rules1 = [json.loads(x) for x in (tmp / "results/m02-pair/steps.jsonl").read_text().splitlines()
+              if json.loads(x)["step"] == "rules"][0]
+    expect({r["rule"] for r in rules1["rows"]} == {"skill_unplanned"} and s2["loops"] == 1 and s2["stop"] == "passed"
+           and {c for st, c, _ in f2.caps if st == "revise"} == {64000}, "m02 an A1 cell is unplanned; revise at 64k")
+    # a draft that still reaches 64,000: truncated, no notebook, so F is not measured (undecided)
+    s3, _ = run(tmp, src, "m03-trunc", {"draft": ["truncated"]}, remeasure=True)
+    expect(s3["stop"] == "truncated" and stages(s3) == ["draft"]
+           and s3["calls"][0]["output_tokens"] == 64000 and s3["calls"][0]["truncated"], "m03 a draft cut at 64,000")
+    s4, _ = run(tmp, src, "m04-limit", {"adversarial_review": ["blocking"]}, remeasure=True)
+    v = evaluate.evaluate([s, s4])
+    expect(v["prerequisites_cost"] == "pass" and v["principle_pair_cost"] == "not_measured"
+           and all(r["headroom"]["notebook_cap"] == 64000 and r["headroom"]["truncated_calls"] == []
+                   for r in v["runs"]), "two no-A1 runs: prerequisites-cost judged, principle-pair not measured")
+    vt = evaluate.evaluate([s, s3])
+    expect(vt["prerequisites_cost"] == "undecided" and vt["runs"][1]["headroom"]["truncated_calls"],
+           "a draft cut at 64,000: undecided, reported in headroom")
+    dear = copy.deepcopy(s4)
+    dear["calls"][0]["total_cost_usd"] = 7.9
+    vd = evaluate.evaluate([s, dear])
+    expect(vd["prerequisites_cost"] == "fail" and vd["principle_pair_cost"] == "not_measured", "F > $8 fails")
+    expect(driver.decide([dear], {"budget": {"live_runs_usd": 90, "spent_usd": 46.06}}, 3.26 + 1.0, "c1")
+           .startswith("done:run 1 fails every measured rule"), "a run 1 that fails stops the re-measure")
+    # the 2026-12-05 runs are not this pre-registration's runs, but their spend counts
+    root = tmp / "mixed"
+    for name, summ in (("20261205T201700Z", out_old := copy.deepcopy(s) | {"prereg": None, "run_id": "old"}),
+                       ("m01", s)):
+        (root / name).mkdir(parents=True)
+        (root / name / "summary.json").write_text(json.dumps(summ), encoding="utf-8")
+        rows = [{"seq": 1, "stage": "draft", "total_cost_usd": 3.259979 if name.startswith("2026") else 1.0}]
+        (root / name / "calls.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    expect(out_old["prereg"] is None and [x["run_id"] for x in evaluate.load(root)] == ["m01-clean"],
+           "evaluate.load keeps only the re-measure's runs")
+    partial = tmp / "partial" / "20261205T201700Z"
+    partial.mkdir(parents=True)
+    (partial / "summary.json").write_text(json.dumps(out_old), encoding="utf-8")
+    (partial / "calls.jsonl").write_text(json.dumps({"seq": 1, "stage": "draft", "total_cost_usd": 1.366091})
+                                         + "\n", encoding="utf-8")
+    expect(driver.prior_counted(root) and not driver.prior_counted(tmp / "nowhere")
+           and not driver.prior_counted(tmp / "partial"),
+           "the 2026-12-05 runs ($3.259979) must be in results/ before a re-measure run")
+    expect(set(v["runs"][0]["checks"]) == {"stop_completes", "formula_le_8", "no_notebook_truncation"},
+           "a no-A1 verdict carries only ADR-0041's checks")
+    life = driver.lifetime_spent(root)
+    expect(abs(life - 4.259979) < 1e-9, "lifetime spend counts the 2026-12-05 runs too")
+    prog = {"budget": {"live_runs_usd": 90, "spent_usd": 46.058852}}
+    expect(driver.decide(evaluate.load(root), prog, life, "c1") == "run", "run 2 admitted at $4.26 lifetime")
+    expect(driver.decide([s], prog, 3.259979 + 4.75, "c1").startswith("blocked:lifetime"),
+           "run 1 above $4.74: run 2 refused by the $16 lifetime cap ($12.74 for the re-measure)")
+    expect(driver.decide([], prog, 3.259979, "c1") == "run", "run 1 admitted: $12.74 left")
+    short = {"budget": {"live_runs_usd": 90, "spent_usd": 80.0}}
+    expect(driver.decide([], short, 3.259979, "c1").startswith("blocked:live_runs_usd"),
+           "live_runs_usd short of $12.74: refused")
+    cfg = tmp / "config-m.json"
+    driver.prep(cfg, "m-prep", "c1")
+    got = json.loads(cfg.read_text())
+    expect(got["prereg"] == driver.PREREG and got["a1"] is False and got["notebook_cap"] == 64000,
+           "prep writes the re-measure configuration")
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="prereq-cost-dry-") as t:
         tmp = Path(t)
@@ -597,6 +685,7 @@ def main() -> None:
         report_cases()
         evaluator_cases(runs)
         driver_cases(tmp, runs)
+        remeasure_cases(tmp, src)
         summaries = list((tmp / "results").glob("*/summary.json"))
         n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
     print(json.dumps({"dry_run": "PASS", "checks": CHECKS["ok"], "fake_runs": len(summaries),

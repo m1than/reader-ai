@@ -3,8 +3,11 @@
 uid), the [image: registry] check (arm64 manifests; only with READER_TEST_REGISTRY=1) and the [image: build]
 check of reader-caddy:local (only with READER_TEST_IMAGE_BUILD=1)."""
 
+import base64
+import hashlib
 import json
 import os
+import re
 from typing import Any
 
 import pytest
@@ -35,11 +38,17 @@ def test_caddyfile_text() -> None:
     assert "admin localhost:2019" in text
     assert "frame-ancestors 'none'" in text
     assert all(h in text for h in HEADERS)
-    assert f'Content-Security-Policy "{APP_CSP}"' in text
-    # The app's site only: the 8443 dashboard site has its own measured CSP (FR-DEPLOY-13, SRV-OBS FR-OBS-9).
+    # FR-DEPLOY-7: one CSP per response, by two complementary matchers on the same pattern.
+    assert "\t@app not path /storybook/*\n" in text
+    assert "\t@storybook path /storybook/*\n" in text
+    assert f'\theader @app Content-Security-Policy "{APP_CSP}"\n' in text
+    assert text.count("Content-Security-Policy") == 4  # app, Storybook, the 8443 and the 8444 sites
+    # The app's site only: the 8443 dashboard site has its own measured CSP (FR-DEPLOY-13, SRV-OBS FR-OBS-9),
+    # and Storybook's own line is checked by test_storybook_csp.
     app_site = text.split("\nlocalhost:8443 {", 1)[0]
-    assert "data:" not in app_site
-    assert "unsafe-inline" not in app_site
+    app_lines = [ln for ln in app_site.splitlines() if not ln.startswith("\theader @storybook ")]
+    assert "data:" not in "\n".join(app_lines)
+    assert "unsafe-inline" not in "\n".join(app_lines)
     assert "try_files {path} /index.html" in text
     # Assets are files only: their handler has a file server and no fallback to the SPA index.
     assets = text.split("handle /assets/* {", 1)[1].split("}", 1)[0] if "handle /assets/* {" in text else ""
@@ -52,6 +61,59 @@ APP_CSP = (
     "default-src 'self'; img-src 'self' blob:; connect-src 'self' wss://localhost; frame-src 'none'; "
     "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
+# Storybook's CSP (WEB-UI FR-UI-36, FR-DEPLOY-7) without its script hashes, which come from the build.
+STORYBOOK_DIRECTIVES = {
+    "default-src": ["'self'"],
+    "style-src": ["'self'", "'unsafe-inline'"],
+    "img-src": ["'self'", "blob:"],
+    "font-src": ["'self'", "data:"],
+    "connect-src": ["'self'"],
+    "frame-src": ["'self'"],
+    "object-src": ["'none'"],
+    "base-uri": ["'none'"],
+    "form-action": ["'self'"],
+    "frame-ancestors": ["'self'"],
+}
+SCRIPT_HASH = re.compile(r"'sha256-[A-Za-z0-9+/]{43}='")
+
+
+def storybook_csp_line(text: str) -> str:
+    """The value of the Caddyfile's `header @storybook Content-Security-Policy "…"` line."""
+    (line,) = [ln for ln in text.splitlines() if ln.startswith("\theader @storybook ")]
+    m = re.fullmatch(r'\theader @storybook Content-Security-Policy "([^"]+)"', line)
+    assert m, line
+    return m.group(1)
+
+
+def storybook_csp(text: str) -> dict[str, list[str]]:
+    """The directives of the Caddyfile's Storybook CSP."""
+    directives = [d.split() for d in storybook_csp_line(text).split(";")]
+    names = [d[0] for d in directives]
+    assert len(names) == len(set(names)), names
+    return {d[0]: d[1:] for d in directives}
+
+
+def test_storybook_csp() -> None:
+    """FR-DEPLOY-7: Storybook's CSP; scripts from the origin and by hash only (it shares the app's origin)."""
+    csp = storybook_csp(CADDYFILE.read_text())
+    script = csp.pop("script-src")
+    assert script[0] == "'self'"
+    assert script[1:], script
+    assert all(SCRIPT_HASH.fullmatch(s) for s in script[1:]), script
+    assert len(set(script)) == len(script)
+    assert csp == STORYBOOK_DIRECTIVES
+
+
+def test_storybook_route_is_files_only() -> None:
+    """FR-DEPLOY-7: /storybook redirects; /storybook/* serves the build, prefix stripped, no fallback."""
+    text = CADDYFILE.read_text()
+    assert "\tredir /storybook /storybook/ 308\n" in text
+    opener = "handle_path /storybook/* {"
+    assert text.count(opener) == 1
+    block = text.split(opener, 1)[1].split("}", 1)[0]
+    assert [ln.strip() for ln in block.strip().splitlines()] == ["root * /srv/storybook", "file_server"]
+    # Storybook's block sits before the SPA's catch-all handle (Caddy keeps handle_path and handle in order).
+    assert text.index(opener) < text.index("\thandle {\n\t\troot * /srv/spa")
 CADDY_DOCKERFILE = DEPLOY / "images" / "caddy.Dockerfile"
 
 
@@ -73,6 +135,38 @@ def test_caddy_service_is_the_derived_image() -> None:
     text = CADDY_DOCKERFILE.read_text()
     assert "COPY --from=web /web/dist /srv/spa" in text
     assert "RUN npx vite build" in text
+    # WEB-UI FR-UI-36: Storybook built in the same stage, telemetry off, into the runtime image.
+    assert "RUN STORYBOOK_DISABLE_TELEMETRY=1 npx storybook build --quiet -o /web/storybook-static" in text
+    assert "COPY --from=web /web/storybook-static /srv/storybook" in text
+
+
+def _story_imports_outside_web() -> set[str]:
+    """Repository paths that non-test modules of web/src and web/.storybook import from outside web/."""
+    web = DEPLOY.parent / "web"
+    found: set[str] = set()
+    sources = (".ts", ".tsx", ".js", ".jsx", ".mjs")
+    files = [
+        p
+        for root in (web / "src", web / ".storybook")
+        for p in root.rglob("*")
+        if p.suffix in sources and ".test." not in p.name
+    ]
+    for path in files:
+        for spec in re.findall(r"""(?:from|import)\s+['"](\.[^'"]+)['"]""", path.read_text(encoding="utf-8")):
+            target = (path.parent / spec).resolve()
+            if not target.is_relative_to(web):
+                found.add(target.relative_to(DEPLOY.parent).as_posix())
+    return found
+
+
+def test_storybook_build_copies_exactly_the_fixtures_stories_import() -> None:
+    """FR-DEPLOY-2: caddy.Dockerfile's fixture COPY lines equal the stories' imports from outside web/."""
+    lines = [ln.split() for ln in CADDY_DOCKERFILE.read_text().splitlines() if ln.startswith("COPY spec/")]
+    assert all(len(ln) == 3 and ln[2] == "/" + ln[1] for ln in lines), lines
+    imports = _story_imports_outside_web()
+    assert imports, imports
+    assert all(p.startswith("spec/fixtures/") for p in imports), imports
+    assert {ln[1] for ln in lines} == imports
 
 
 requires_image_build_opt_in = pytest.mark.skipif(
@@ -88,14 +182,36 @@ def test_caddy_image_carries_the_spa() -> None:
     try:
         listing = run_ok(
             "docker", "run", "--rm", "--network", "none", "--entrypoint", "find", "reader-caddy:test",
-            "/srv/spa", "-type", "f",
+            "/srv/spa", "/srv/storybook", "-type", "f",
         )
+        pages = {
+            name: run_ok(
+                "docker", "run", "--rm", "--network", "none", "--entrypoint", "cat", "reader-caddy:test",
+                f"/srv/storybook/{name}",
+            )
+            for name in ("index.html", "iframe.html")
+        }
     finally:
         run_ok("docker", "image", "rm", "reader-caddy:test")
     files = listing.split()
     assert "/srv/spa/index.html" in files
     assert any(f.startswith("/srv/spa/assets/") and f.endswith(".js") for f in files)
+    assert {"/srv/storybook/index.html", "/srv/storybook/iframe.html"} <= set(files)
     assert not any("/.env" in f for f in files)
+    # FR-DEPLOY-2 / FR-DEPLOY-7: the built pages' inline scripts are exactly the Storybook CSP's hashes.
+    assert inline_script_hashes(pages.values()) == set(storybook_csp(CADDYFILE.read_text())["script-src"][1:])
+
+
+def inline_script_hashes(pages: Any) -> set[str]:
+    """CSP hash sources of every inline <script> (no src attribute) in the given HTML texts."""
+    out: set[str] = set()
+    for html in pages:
+        for attrs, body in re.findall(r"<script(\s[^>]*)?>(.*?)</script>", html, flags=re.S):
+            if re.search(r"\ssrc=", attrs or ""):
+                continue
+            digest = base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii")
+            out.add(f"'sha256-{digest}'")
+    return out
 
 
 def _pinned_refs() -> set[str]:
@@ -230,6 +346,29 @@ def test_caddy_adapt_in_pinned_image() -> None:
     assert any(n.get("handler") == "file_server" for n in nodes)
     assert "/index.html" in json.dumps(config), "SPA fallback (try_files) missing"
     assert '"/assets/*"' in json.dumps(config), "assets route missing"
+    # FR-DEPLOY-7 (WEB-UI FR-UI-36): /storybook/* strips its prefix and serves files from /srv/storybook only.
+    (storybook,) = [
+        n for n in nodes
+        if isinstance(n.get("match"), list)
+        and any(isinstance(m, dict) and "/storybook/*" in m.get("path", []) for m in n["match"])
+        and any(isinstance(h, dict) and h.get("handler") == "subroute" for h in n.get("handle", []))
+    ]
+    inner = _walk(storybook["handle"])
+    assert {n.get("strip_path_prefix") for n in inner if n.get("handler") == "rewrite"} == {"/storybook"}
+    assert {n.get("root") for n in inner if n.get("handler") == "vars"} == {"/srv/storybook"}
+    handlers_inside = {n.get("handler") for n in inner if "handler" in n}
+    assert handlers_inside == {"subroute", "rewrite", "vars", "file_server"}
+    csps = [
+        n["response"]["set"]["Content-Security-Policy"]
+        for n in nodes
+        if n.get("handler") == "headers" and "Content-Security-Policy" in n.get("response", {}).get("set", {})
+    ]
+    assert [APP_CSP] in csps
+    (sb_csp,) = [c[0] for c in csps if "frame-ancestors 'self'" in c[0]]
+    assert sb_csp == storybook_csp_line(CADDYFILE.read_text())
+    matchers = [n["match"] for n in nodes if n.get("handler") is None and isinstance(n.get("match"), list)]
+    assert [{"not": [{"path": ["/storybook/*"]}]}] in matchers
+    assert [{"path": ["/storybook/*"]}] in matchers
     issuers = {i.get("module") for n in nodes for i in n.get("issuers", []) if isinstance(i, dict)}
     assert "internal" in issuers
 

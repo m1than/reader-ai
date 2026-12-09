@@ -10,9 +10,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests && WEB_DIAGRAM_BUILD=1 vitest run",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build --quiet",
+    "build-storybook": "storybook build --quiet && node scripts/storybook-csp.mjs",
+    "build-diagram": "vite build --config patch/harness/vite.config.ts",
     "e2e": "NODE_PATH=./node_modules playwright test"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
+    "@excalidraw/excalidraw": "0.18.1",
     "@lezer/highlight": "^1.2.5",
     "@shikijs/core": "^4.6.0",
     "@shikijs/engine-javascript": "^4.6.0",

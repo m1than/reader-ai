@@ -83,7 +83,11 @@ def test_edge_csp_is_unchanged() -> None:
     found = re.findall(r'Content-Security-Policy\s+"([^"]+)"', caddyfile)
     # The app's site first, then the 8443 dashboard site's measured CSP (FR-AUTH-33, SRV-OBS FR-OBS-9), then
     # the 8444 Jaeger site's (SRV-OBS FR-OBS-19: its two inline-script hashes and base-uri 'self').
-    assert found == [PINNED_CSP, DASHBOARD_CSP, JAEGER_CSP]
+    # Second, Storybook's own (OPS-DEPLOY FR-DEPLOY-7, WEB-UI FR-UI-36; pinned by tests/deploy).
+    assert len(found) == 4
+    assert [found[0], *found[2:]] == [PINNED_CSP, DASHBOARD_CSP, JAEGER_CSP]
+    assert "frame-ancestors 'self'" in found[1]
+    assert found[1] != PINNED_CSP
 
 
 DASHBOARD_CSP = (

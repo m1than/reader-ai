@@ -44,6 +44,12 @@ ROUTERS: Final = (
     "reader.kb.routes",  # SRV-KB FR-KB-12 paired change (FR-AUTH-10 note, V.kb-g2-route)
     "reader.learner.routes",  # SRV-LEARNER FR-LEARNER-24 paired change (FR-AUTH-10 note)
     "reader.goal.routes",  # SRV-GOAL paired change (FR-AUTH-10 note)
+    "reader.recall.routes",  # SRV-RECALL FR-RECALL-7 paired change (FR-AUTH-10 note)
+    "reader.habit.routes",  # SRV-HABIT FR-HABIT-9 (B4 wiring, FR-AUTH-51)
+    "reader.export.routes",  # SRV-EXPORT paired change (FR-AUTH-10 note)
+    "reader.mcp.routes",  # SRV-MCP FR-MCP-3 paired change (FR-AUTH-10 note)
+    "reader.events.routes",  # SRV-EVENTS FR-EVENTS-44, -45 paired change (FR-AUTH-10 note)
+    "reader.notify.routes",  # SRV-NOTIFY paired change (FR-AUTH-10 note)
 )
 ROUTES: Final[tuple[Route, ...]] = tuple(
     route for module in ROUTERS for route in importlib.import_module(module).ROUTES
