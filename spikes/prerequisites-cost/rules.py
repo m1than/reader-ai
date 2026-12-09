@@ -688,6 +688,17 @@ def arm(concept: str, salt: str) -> str:
     return "pair" if int(h[:8], 16) % 2 == 0 else "control"
 
 
+def _without_mission_marker(cell: dict[str, Any]) -> dict[str, Any]:
+    """ADR-0046 A11: the harness-only `mission` marker of a far case stays on M' (the counts read it) and is dropped
+    from F, so F and its A1 rules are as in ADR-0044. A cell without a far case is returned as it is."""
+    items = cell.get("items")
+    if cell.get("kind") != "check" or not isinstance(items, list) \
+            or not any(isinstance(it, dict) and it.get("facet") == "far_case" and "mission" in it for it in items):
+        return cell
+    return cell | {"items": [{k: v for k, v in it.items() if k != "mission"}
+                             if isinstance(it, dict) and it.get("facet") == "far_case" else it for it in items]}
+
+
 def strip_arms(nb: dict[str, Any], policy: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """F's composition minus append_findings (open cells are not costed here): stamp every taught concept's arm,
     remove control concepts' principle_pair cells. prior_arms is empty (a first compile)."""
@@ -695,7 +706,7 @@ def strip_arms(nb: dict[str, Any], policy: dict[str, Any]) -> tuple[dict[str, An
     arms = {c: arm(c, policy["salt"]) for c in teaches}
     removed = [c["id"] for c in nb["cells"] if c["kind"] == "principle_pair" and "A1" in policy["arm_skills"]
                and arms.get(_one_concept(c) or "") == "control"]
-    cells = [c for c in nb["cells"] if c["id"] not in removed]
+    cells = [_without_mission_marker(c) for c in nb["cells"] if c["id"] not in removed]
     out: dict[str, Any] = {"teaches": teaches, "arms": arms, "cells": cells}
     if "diagrams" in nb:
         out["diagrams"] = nb["diagrams"]

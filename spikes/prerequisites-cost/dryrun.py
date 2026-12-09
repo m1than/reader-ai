@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import hashlib
+import importlib.util
 import json
 import math
 import random
@@ -148,6 +149,14 @@ class Fake:
                 out["cells"][-3]["items"] = [it for it in out["cells"][-3]["items"] if it["id"] != "i2-echo"]
             if how == "arms":
                 out["arms"] = {"con:alpha": "pair"}
+            if how in ("mission", "mission_bare"):  # the drafter obeys A11: far cases on the mission surface, marked
+                for c in out["cells"]:
+                    if c["kind"] == "check":
+                        far = [it for it in c["items"] if it.get("facet") == "far_case"]
+                        for k, it in enumerate(far):
+                            it["far_label"] = "context"
+                            if not (how == "mission_bare" and k == 0):
+                                it["mission"] = True
         elif stage == "fact_check":
             keys = payload["claims"]
             out = {"verdicts": [{"cell": k["cell"], "claim": k["claim"], "verdict": "supported", "spans": ["s2"],
@@ -199,7 +208,8 @@ class Fake:
 
 
 def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None,
-           remeasure: bool = False, diagrams: int = 0, measure: bool = False) -> dict[str, Any]:
+           remeasure: bool = False, diagrams: int = 0, measure: bool = False,
+           mission: dict[str, Any] | None = None) -> dict[str, Any]:
     """The 2026-12-05 configuration, or with `remeasure` the keys driver.prep adds for the re-measure, or with
     `diagrams` the cfg key of ADR-0047 D2 (absent when 0), or with `measure` the cfg key `measure_revise` (ADR-0044
     D8 rule 3; absent when False)."""
@@ -214,14 +224,17 @@ def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None,
         cfg["diagrams"] = diagrams
     if measure:
         cfg["measure_revise"] = True
+    if mission is not None:
+        cfg["mission"] = mission
     return cfg
 
 
 def run(tmp: Path, src: Path, run_id: str, script: dict[str, list[str]], cap: float = 8.0,
         sha: str | None = None, extra: float = 0.0, thinking: int | None = 0,
-        remeasure: bool = False, diagrams: int = 0, measure: bool = False) -> tuple[dict[str, Any], Fake]:
+        remeasure: bool = False, diagrams: int = 0, measure: bool = False,
+        mission: dict[str, Any] | None = None) -> tuple[dict[str, Any], Fake]:
     fake = Fake(script, extra, thinking, a1=not remeasure, dia=diagrams > 0)
-    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha, remeasure, diagrams, measure), fake,
+    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha, remeasure, diagrams, measure, mission), fake,
                                             tmp / "results" / run_id, tmp / "text" / run_id))
     return s, fake
 
@@ -920,8 +933,13 @@ def diagram_cases(tmp: Path, src: Path, runs: dict[str, dict[str, Any]]) -> None
             expect(s7["unmeasured"] == ["fact_check_final:refused"] and s7["prerequisites"] is not None,
                    f"{name}: a refused measurement is unmeasured; prerequisites still run")
     # 8. controls: the diagram request, only with the key on
-    s8, _ = run(tmp, src, "d08-controls", {}, diagrams=DIAGRAMS_ON)
-    expect(s8["controls"] == {"diagram_request": True}, "controls hold the diagram request")
+    # with a1, diagrams, measure_revise and mission all on (unit 04): every control holds, and the measure-only revise
+    # carries the mission too
+    s8, f8 = run(tmp, src, "d08-controls", {"draft": ["mission"]}, diagrams=DIAGRAMS_ON, measure=True, mission=MISSION)
+    expect(s8["controls"] == {"diagram_request": True, "measure_revise": True, "mission_sent": True,
+                              "far_case_on_mission": True}, "controls hold with a1, diagrams, measure_revise, mission on")
+    expect([p for st, p in f8.payloads if st == "revise"][-1].get("mission") == MISSION,
+           "d08 the measure-only revise input holds the mission")
     # 9. wrongly typed diagrams values
     fuzz_diagrams(policy)
     # 10. config_tree (A13) is carried by summary.json, the normal and the source_mismatch writers, only when in cfg
@@ -1054,6 +1072,109 @@ def diagram_b7_cases(tmp: Path, src: Path) -> None:
            "b7 skipped when the final M' has no edge claim")
 
 
+# ---------------------------------------------------------------- the mission (unit 04; ADR-0046 D5, D9; A11, B3, B4)
+
+# A synthetic mission, for this dry run only: no mission file is ever opened. MARKER is the privacy probe (12 characters
+# of the outcome); FAR_SENTENCE is the A11 sentence as the instruction must read.
+MISSION = {"outcome": "Zephyr-Quill is the outcome probe: a learner can explain why the cause holds.",
+           "use_contexts": [{"where": "a weekly review meeting", "how": "as a worked example"}]}
+MARKER = "Zephyr-Quill"
+FAR_SENTENCE = ("The far case's surface comes from `mission`: set its `far_label` to \"context\" and add `\"mission\": true` "
+                "to that item.")
+
+
+def far_items(nb: dict[str, Any]) -> list[dict[str, Any]]:
+    return [it for c in nb["cells"] if c.get("kind") == "check" for it in c.get("items", [])
+            if isinstance(it, dict) and it.get("facet") == "far_case"]
+
+
+def mission_cases(tmp: Path, src: Path) -> None:
+    """cfg `mission` (ADR-0046 D5, A11): the draft and revise user JSON gain the mission, the A1 instruction gains its
+    far-case sentence, and the counts and controls read the far cases on the mission surface. The key absent changes
+    nothing (the baseline check in main). Only counts reach the numbers: never the mission text or its sha256 (B4)."""
+    base = {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["ok"]}
+    # 1. the key absent: no mission field in the summary, the controls or a call, and no far-case sentence
+    off, f_off = run(tmp / "ms-off", src, "ms", base)
+    expect("mission" not in off and "controls" not in off and not any("mission_sent" in c for c in off["calls"])
+           and not any(FAR_SENTENCE in s for _, _, s in f_off.caps), "ms01 the key absent: no mission field or sentence")
+    # 2. the key on, with a loop: every draft and revise user JSON holds the mission, no other stage's does
+    loop, f_loop = run(tmp / "ms-loop", src, "ms",{**base, "fact_check": ["unsupported", "ok"]}, mission=MISSION)
+    expect(loop["stop"] == "passed" and stages(loop).count("revise") == 1, "ms02 one loop, then passed")
+    expect([st for st, p in f_loop.payloads if "mission" in p] == [st for st, _ in f_loop.payloads
+                                                                  if st in ("draft", "revise")]
+           and all(p["mission"] == MISSION for _, p in f_loop.payloads if "mission" in p),
+           "ms02 every draft and revise input holds the mission; no other stage does")
+    expect(all(FAR_SENTENCE in s for st, _, s in f_loop.caps if st in ("draft", "revise"))
+           and not any(FAR_SENTENCE in s for st, _, s in f_loop.caps if st not in ("draft", "revise")),
+           "ms02 the A1 far-case sentence is in the draft and revise instructions only")
+    expect(all(c.get("mission_sent") is True for c in loop["calls"] if c["stage"] in ("draft", "revise"))
+           and not any("mission_sent" in c for c in loop["calls"] if c["stage"] not in ("draft", "revise")),
+           "ms02 mission_sent is recorded per draft and revise call, and only there")
+    expect(loop["controls"] == {"mission_sent": True, "far_case_on_mission": False},
+           "ms02 controls: the mission was sent; no far case on it")
+    expect(loop["mission"] == {"keys": ["outcome", "use_contexts"], "outcome_chars": len(MISSION["outcome"]),
+                               "use_contexts": 1, "bytes": len(json.dumps(MISSION, ensure_ascii=False).encode("utf-8")),
+                               "far_cases": 4, "far_cases_on_mission": 0}, "ms02 summary: counts only")
+    # the reserves: a draft or revise reserve counts the mission's characters (every later one, non-blocking)
+    r_on = pipeline.Run(config(src, "ms-res", mission=MISSION), Fake({}), tmp / "n", tmp / "t")
+    r_off = pipeline.Run(config(src, "ms-res"), Fake({}), tmp / "n", tmp / "t")
+    n = 1000
+    for r in (r_on, r_off):
+        fixed = len(r.head) + len(r.source) + len(R.PREAMBLE)
+        for st in ("draft", "revise"):
+            extra = pipeline.REPORT_CHARS if st == "revise" else 0
+            expect(r.planned([st], n) == r.reserve(st, fixed + len(r.instructions[st]) + n + extra + r.mission_chars)[0],
+                   f"ms02 planned {st} counts the mission's characters (key {'on' if r is r_on else 'off'})")
+    expect(r_on.mission_chars == len(json.dumps(MISSION, ensure_ascii=False)) and r_off.mission_chars == 0,
+           "ms02 the mission's characters are the JSON of the mission, and 0 without the key")
+    # 3. the drafter obeys A11: every far case is on the mission surface, the counts agree, F holds no marker
+    obeys, _ = run(tmp / "ms-obeys", src, "ms", {**base, "draft": ["mission"]}, mission=MISSION)
+    text = tmp / "ms-obeys" / "text" / "ms"
+    expect(obeys["stop"] == "passed" and obeys["controls"] == {"mission_sent": True, "far_case_on_mission": True},
+           "ms03 passed; both controls hold")
+    expect(obeys["mission"]["far_cases"] == obeys["mission"]["far_cases_on_mission"] == 4,
+           "ms03 far_cases equals far_cases_on_mission, and is 4")
+    expect(all(it.get("mission") is True and it.get("far_label") == "context"
+               for it in far_items(json.loads((text / "final-M.json").read_text(encoding="utf-8")))),
+           "ms03 the final M' keeps the marker on every far case")
+    expect(len(far_items(json.loads((text / "F.json").read_text(encoding="utf-8")))) == 4
+           and not any("mission" in it for it in far_items(json.loads((text / "F.json").read_text(encoding="utf-8")))),
+           "ms03 F keeps its four far cases and holds no mission marker")
+    # 4. one far case without the marker: far_case_on_mission is False, and the driver voids on that control
+    bare, _ = run(tmp / "ms-bare", src, "ms",{**base, "draft": ["mission_bare"]}, mission=MISSION)
+    expect(bare["controls"] == {"mission_sent": True, "far_case_on_mission": False}
+           and (bare["mission"]["far_cases"], bare["mission"]["far_cases_on_mission"]) == (4, 3),
+           "ms04 one far case unmarked: 3 of 4 on the mission; control False")
+    spec = importlib.util.spec_from_file_location("lib_driver", driver.REPO / "spikes" / "_lib" / "driver.py")
+    assert spec is not None and spec.loader is not None
+    lib = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lib)
+    prereg = {"tag": bare["prereg"], "kind": "compile", "source_sha256": bare["source_sha256"],
+              "controls": ["mission_sent", "far_case_on_mission"]}
+    expect(lib.voids(bare, prereg) == ["control:far_case_on_mission"], "ms04 the driver voids: control:far_case_on_mission")
+    expect(lib.voids(obeys, prereg) == [], "ms04 a run whose drafter obeys is not voided")
+    # 5. A1 off: the mission is sent, there is no far case, and the far-case control is False
+    cfg_a1 = config(src, "ms-a1off", mission=MISSION)
+    cfg_a1["a1"] = False
+    a1off = asyncio.run(pipeline.compile_lesson(cfg_a1, Fake(base, a1=False), tmp / "ms-a1off" / "results" / "ms-a1off",
+                                                tmp / "ms-a1off" / "text" / "ms-a1off"))
+    expect(a1off["stop"] == "passed" and a1off["mission"]["far_cases"] == 0
+           and a1off["controls"] == {"mission_sent": True, "far_case_on_mission": False},
+           "ms05 A1 off: the mission is sent, no far case, the control is False")
+    # 6. privacy (B4): no file the run wrote holds the mission's text, a fragment of it, or its sha256
+    digest = hashlib.sha256(json.dumps(MISSION, ensure_ascii=False).encode("utf-8")).hexdigest()
+    names: set[str] = set()
+    for sub, run_id in (("ms-off", "ms"), ("ms-loop", "ms"), ("ms-obeys", "ms"), ("ms-bare", "ms"),
+                        ("ms-a1off", "ms-a1off")):
+        for p in (tmp / sub / "results" / run_id).rglob("*"):
+            if p.is_file():
+                names.add(p.name)
+                body = p.read_text(encoding="utf-8")
+                expect(MARKER not in body and MISSION["use_contexts"][0]["where"] not in body and digest not in body,
+                       f"ms06 {p.name} holds no mission text and no sha256 of it")
+    expect({"calls.jsonl", "steps.jsonl", "summary.json"} <= names, "ms06 the privacy grep covered calls, steps and summary")
+
+
 # ---------------------------------------------------------------- the harness baseline (review A12)
 
 BASELINE = Path(__file__).with_name("dryrun_baseline.json")
@@ -1132,6 +1253,7 @@ def main() -> None:
         diagram_cases(tmp, src, runs)
         diagram_b7_cases(tmp, src)
         measure_revise_cases(tmp, src)
+        mission_cases(tmp, src)
         summaries = list((tmp / "results").glob("*/summary.json"))
         n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
     expect(BASELINE.exists(), "dryrun_baseline.json is missing: run dryrun.py --write-baseline")

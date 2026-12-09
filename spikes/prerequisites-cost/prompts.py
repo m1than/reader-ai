@@ -190,18 +190,19 @@ DIAGRAMS_FACT_CHECK = """Each edge of `diagrams` is a claim "<from label> <rel> 
 DIAGRAMS_REVIEW = "Review the diagrams as part of the lesson."
 
 
-def draft(plan: dict[str, object] | None, diagrams: int = 0) -> str:
+def draft(plan: dict[str, object] | None, diagrams: int = 0, mission: bool = False) -> str:
     """The drafter prompt; `plan` None is the configuration without A1 (no A1 text, no `principle_pair` kind).
-    `diagrams` (cfg key, ADR-0047 D2) is the number of diagrams to write; 0 adds nothing."""
-    text = DRAFT.format(graded=GRADED, a1=a1(plan) if plan else "",
+    `diagrams` (cfg key, ADR-0047 D2) is the number of diagrams to write; 0 adds nothing. `mission` (cfg key, ADR-0046
+    D5) adds the A1 far-case sentence to the A1 text."""
+    text = DRAFT.format(graded=GRADED, a1=a1(plan, mission) if plan else "",
                         pp_kind="- `principle_pair`: (below).\n" if plan else "")
     if diagrams:
         text += f"\n\n{DIAGRAMS}\n\nWrite exactly {diagrams} diagrams."
     return text
 
 
-def revise(plan: dict[str, object] | None, diagrams: int = 0) -> str:
-    text = REVISE.format(graded=GRADED, a1=a1(plan) if plan else "",
+def revise(plan: dict[str, object] | None, diagrams: int = 0, mission: bool = False) -> str:
+    text = REVISE.format(graded=GRADED, a1=a1(plan, mission) if plan else "",
                          pp_kind="`principle_pair` (below), " if plan else "")
     if diagrams:
         text += f"\n\n{DIAGRAMS}\n\nKeep the diagrams; fix the ones a finding names; never write more than {diagrams} diagrams."
@@ -217,6 +218,11 @@ def review(plan: dict[str, object] | None, diagrams: int = 0) -> str:
     return f"{text}\n\n{DIAGRAMS_REVIEW}" if diagrams else text
 
 
-def a1(plan: dict[str, object]) -> str:
-    return A1.format(max_concepts=plan["max_concepts"], cases=plan["cases"], case_words_max=plan["case_words_max"],
+MISSION_FAR = ("The far case's surface comes from `mission`: set its `far_label` to \"context\" and add `\"mission\": true` "
+               "to that item.")  # ADR-0046 D5, A11; the `mission` marker is harness-only (rules.strip_arms drops it)
+
+
+def a1(plan: dict[str, object], mission: bool = False) -> str:
+    text = A1.format(max_concepts=plan["max_concepts"], cases=plan["cases"], case_words_max=plan["case_words_max"],
                      ratio=plan["options_chars_ratio_max"])
+    return f"{text}\n\n{MISSION_FAR}" if mission else text

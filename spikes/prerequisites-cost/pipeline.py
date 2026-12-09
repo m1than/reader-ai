@@ -83,8 +83,14 @@ class Run:
         self.plan = R.skills_plan(self.policy) if self.a1 else None
         # ADR-0047 D2: `diagrams` is the number of diagrams the drafter writes; absent or 0 changes nothing below.
         self.diagrams = int(cfg.get("diagrams", 0))
-        self.instructions = {"draft": prompts.draft(self.plan, self.diagrams),
-                             "revise": prompts.revise(self.plan, self.diagrams),
+        # ADR-0046 D5 (unit 04): `mission` is the owner's mission object, sent to the draft and revise stages only; its
+        # text and sha256 never reach the numbers (only the counts in summary["mission"]). Absent: nothing changes.
+        mission_json = json.dumps(cfg["mission"], ensure_ascii=False) if "mission" in cfg else ""
+        self.mission_part: dict[str, Any] = {"mission": cfg["mission"]} if "mission" in cfg else {}
+        self.mission_chars = len(mission_json)
+        self.mission_bytes = len(mission_json.encode("utf-8"))
+        self.instructions = {"draft": prompts.draft(self.plan, self.diagrams, mission=bool(self.mission_part)),
+                             "revise": prompts.revise(self.plan, self.diagrams, mission=bool(self.mission_part)),
                              "fact_check": prompts.fact_check(self.diagrams),
                              "adversarial_review": prompts.review(self.plan, self.diagrams),
                              "prerequisites": prompts.PREREQUISITES}
@@ -111,6 +117,7 @@ class Run:
         total = 0.0
         for s in stages:
             extra = REPORT_CHARS if s == "revise" else nb_chars // 10 if s == "fact_check" else 0
+            extra += self.mission_chars if s in ("draft", "revise") else 0  # unit 04: every draft and revise input
             total += self.reserve(s, fixed + len(self.instructions[s]) + nb_chars + extra)[0]
         return total
 
@@ -166,6 +173,8 @@ class Run:
                    "is_error": res.get("is_error"), "num_turns": res.get("num_turns"),
                    "assistant_messages": res.get("assistant_messages"), "wall_s": res.get("wall_s"),
                    "output_chars": len(text), "truncated": truncated, "spent_run": round(self.spent, 6)}
+            if self.mission_part and stage in ("draft", "revise"):  # unit 04: the control's evidence, per call
+                row["mission_sent"] = "mission" in user
             self.calls.append(row)
             parsed: Any = None
             checked: Any = None
@@ -232,12 +241,24 @@ class Run:
         if self.diagrams:
             self.fact_reports.append((self.nb_sha(nb), R.edge_verdicts(raw, self.aliases)))
 
-    def controls(self, stop: str | None, unmeasured: list[str]) -> dict[str, bool]:
+    def far_counts(self, nb: dict[str, Any] | None) -> tuple[int, int]:
+        """(far cases, far cases on the mission) of the final M' (ADR-0046 A11): an A1 far case is on the mission when
+        its far_label is "context" and it carries the harness-only marker. No notebook: (0, 0)."""
+        if nb is None:
+            return 0, 0
+        far = [it for c in nb["cells"] if c["kind"] == "check" and isinstance(c.get("items"), list)
+               for it in c["items"] if isinstance(it, dict) and it.get("facet") == "far_case"]
+        on = [it for it in far if it.get("far_label") == "context" and it.get("mission") is True]
+        return len(far), len(on)
+
+    def controls(self, stop: str | None, unmeasured: list[str], far: tuple[int, int] = (0, 0)) -> dict[str, bool]:
         """Every enabled key's control, the one place that writes summary["controls"]; a key adds its entry here.
         `diagram_request` holds when the draft prompt asks for the cfg's diagram count. `measure_revise` holds when the
         harness made its measure-only revise call attempt (a refusal included), or the run needed none: the stop is
         not a measured one, a loop's revise ran, or the revise had no review or no notebook to start from (recorded in
-        `unmeasured`). A run that stays measured therefore never fails this control for a money or provider outcome."""
+        `unmeasured`). A run that stays measured therefore never fails this control for a money or provider outcome.
+        `mission_sent` holds when the mission has bytes and every draft and revise input held it; `far_case_on_mission`
+        holds when `far` (far_counts of the final M') has at least one far case and all of them are on the mission."""
         out: dict[str, bool] = {}
         if self.diagrams:
             out["diagram_request"] = f"Write exactly {self.diagrams} diagrams." in self.instructions["draft"]
@@ -245,6 +266,11 @@ class Run:
             ran = any(c["stage"] == "revise" and not c.get("measure_only") for c in self.calls)
             not_applicable = any(u in unmeasured for u in ("revise:no_review", "revise:no_notebook"))
             out["measure_revise"] = stop not in MEASURE_AFTER or ran or self.measure_attempted or not_applicable
+        if self.mission_part:  # unit 04 (ADR-0046 D5, A11): see the docstring
+            total, on = far
+            out["mission_sent"] = self.mission_bytes > 0 and all(
+                c.get("mission_sent") is True for c in self.calls if c["stage"] in ("draft", "revise"))
+            out["far_case_on_mission"] = total >= 1 and on == total
         return out
 
     def diagram_block(self, nb: dict[str, Any] | None) -> dict[str, Any]:
@@ -275,7 +301,8 @@ class Run:
         if not judged:  # no valid review on the final M': nothing to revise against (the review is the input)
             unmeasured.append("revise:no_review")
             return
-        user = {"notebook": self.compact(nb), "failed_check": "adversarial_review", "adversarial_review": judged[-1]}
+        user = {"notebook": self.compact(nb), **self.mission_part, "failed_check": "adversarial_review",
+                "adversarial_review": judged[-1]}
         self.measure_attempted = True
         try:
             raw, (nb_m, _), row = await self.stage("revise", user, [], n, self.build, measure_only=True)
@@ -295,7 +322,7 @@ class Run:
         prereq: dict[str, Any] | None = None
         unmeasured: list[str] = []
         try:
-            _, (nb, strips), row = await self.stage("draft", {"lesson": self.cfg["lesson"]},
+            _, (nb, strips), row = await self.stage("draft", {"lesson": self.cfg["lesson"], **self.mission_part},
                                                      ["fact_check", "adversarial_review", "prerequisites"],
                                                      self.stages["draft"][1] * 2, self.build)
             row["parts"] = R.part_chars(nb)
@@ -345,7 +372,8 @@ class Run:
                 self.loop += 1
                 try:
                     _, (nb, strips), row = await self.stage(
-                        "revise", {"notebook": self.compact(nb), "failed_check": failed[0], failed[0]: failed[1]},
+                        "revise", {"notebook": self.compact(nb), **self.mission_part, "failed_check": failed[0],
+                                   failed[0]: failed[1]},
                         ["fact_check", "adversarial_review", "prerequisites"], n, self.build)
                 except Stop as s:
                     if s.code == "refused":
@@ -454,7 +482,13 @@ class Run:
             summary["config_tree"] = self.cfg["config_tree"]
         if self.diagrams:
             summary["diagrams"] = self.diagram_block(nb)
-        ctl = self.controls(stop, unmeasured)
+        far = self.far_counts(nb)
+        if self.mission_part:  # unit 04: counts only, never the mission's text or sha256 (B4)
+            m = self.cfg["mission"]
+            summary["mission"] = {"keys": sorted(m), "outcome_chars": len(m["outcome"]),
+                                  "use_contexts": len(m["use_contexts"]), "bytes": self.mission_bytes,
+                                  "far_cases": far[0], "far_cases_on_mission": far[1]}
+        ctl = self.controls(stop, unmeasured, far)
         if ctl:
             summary["controls"] = ctl
         (self.numbers / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
