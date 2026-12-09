@@ -219,7 +219,7 @@ def review(plan: dict[str, object] | None, diagrams: int = 0) -> str:
 
 
 MISSION_FAR = ("The far case's surface comes from `mission`: set its `far_label` to \"context\" and add `\"mission\": true` "
-               "to that item.")  # ADR-0046 D5, A11; the `mission` marker is harness-only (rules.strip_arms drops it)
+               "to that item. Use `mission` only for that far case's surface, never elsewhere.")  # ADR-0046 D5, A11; the `mission` marker is harness-only (rules.strip_arms drops it)
 
 
 def a1(plan: dict[str, object], mission: bool = False) -> str:

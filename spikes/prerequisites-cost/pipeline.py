@@ -268,8 +268,8 @@ class Run:
             out["measure_revise"] = stop not in MEASURE_AFTER or ran or self.measure_attempted or not_applicable
         if self.mission_part:  # unit 04 (ADR-0046 D5, A11): see the docstring
             total, on = far
-            out["mission_sent"] = self.mission_bytes > 0 and all(
-                c.get("mission_sent") is True for c in self.calls if c["stage"] in ("draft", "revise"))
+            sent = [c.get("mission_sent") is True for c in self.calls if c["stage"] in ("draft", "revise")]
+            out["mission_sent"] = self.mission_bytes > 0 and bool(sent) and all(sent)  # at least one draft call
             out["far_case_on_mission"] = total >= 1 and on == total
         return out
 
