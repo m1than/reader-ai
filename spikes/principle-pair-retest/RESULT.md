@@ -83,8 +83,19 @@ as printed in the README run log.
 The driver logged `{"provider_exception": "ResultError"}` after the loop-1 adversarial review (seq 5) and before the
 loop-2 revise (seq 6). That line is in the run log, not in `results/`. The seq 6 record in `calls.jsonl` has:
 outcome `ok`, usage all zero, output_tokens 0, total_cost_usd 0.741393, `subtype` `error_max_budget_usd`,
-`is_error` true, and `max_budget_usd` 0.01 (reserve 1.8648, bound 2.96426). The cause of the 0.01 per-call budget is not
-established by these files; it is flagged for the owner.
+`is_error` true, and `max_budget_usd` 0.01 (reserve 1.8648, bound 2.96426). The cause is established by an Opus investigation: 0.01 is the
+harness's designed floor (`pipeline.py` budget = max(0.01, min(limit − R_rec, R))). At seq 6 the limit is 2.96426 and
+R_rec is 3.4008, so the expression is negative and the floor applies. The CLI completed the single request; there was
+no recovered pair (a capped first request alone would cost at least $1.28, and seq 6 cost $0.741393). The CLI labelled
+the result `error_max_budget_usd` with all-zero usage. The SDK raised `ResultError` after yielding the result, and the
+harness took the notebook from the request's text blocks. Effects on the six checks: none changes. `stop_completes`,
+`formula_le_8` (loop 2 = $1.1866 < loop 1 = $1.647628), `a1_rules_on_M` and `arm_invariant_on_F` are on the real final
+M′. `no_notebook_truncation` and `extrapolation_fits` passed on a 0 but hold independently: output is at most 37,069
+tokens by cost, stop_reason is end_turn, and the JSON parsed whole; the extrapolation is at most 38,208 at the cost
+bound, below 64,000. The run is measured under the pre-registration's void rules (`error_max_budget_usd` is not a
+provider error); no re-roll. The 0 entries for this call (a1_tokens_per_concept, item_tokens_per_concept,
+extrapolated_10_literal) are "not measured". The harness now records such rows as `usage_missing` with an output bound
+(commits a587097, 0705a452, reviewed) for later spikes.
 
 Effect on the result:
 - The notebook from this call was valid for the run. Its rules check (loop 2) had 0 failures, its fact_check had 93 of 93
