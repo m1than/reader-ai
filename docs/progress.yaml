@@ -2944,7 +2944,13 @@ tasks:
         summed usage), observed once" }
   - { id: V.spike.principle-pair-retest, stage: V, kind: spike, status: todo, needs: [V.spike.prerequisites-cost],
       what: "ADR-0044 D8 re-test after the FAIL of 2026-12-05: two L02 runs, A1 on (4 concepts), draft and revise at
-        64,000, measurement-only revise; spikes/principle-pair-retest/README.md; principle_pair_cost_by_agent ($16)" }
+        64,000, measurement-only revise; spikes/principle-pair-retest/README.md; principle_pair_cost_by_agent ($16)",
+      approved_tree: f423a027d75429c1ea6068e223aef5ebd47c0ab394a7d26db8af396bb553bc03,
+      approved_harness_tree: a9dd5a4152602fe9ffa24282193cf7dd8fbd702c093062c1c54446a52c3001d0,
+      review: "pre-registration (0dbb2d51, 13b2852e, fixes 0e79c684, dbf90565): deep-reviewer (Opus) round 1 changes
+        (2 blocking: an unmeasurable revise fails rule 3 as the cited rule says; README fallback wording), round 2
+        approve 2026-12-09; trees computed at dbf90565. Plans reviewed by three independent Opus reviewers (A, B, C)
+        to approve; harness units 01-04b code-reviewed to approve" }
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
       branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
