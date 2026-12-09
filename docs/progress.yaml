@@ -240,6 +240,8 @@ integration: "owner 2026-11-22: one final PR; all work integrates on V/slice-int
 # worktree /Users/m1than/Developer/reader-ai-wt-<slug>; on resume, merge a branch with a finished report, else re-brief
 # on the existing worktree (iteration skill §0). The coordinator updates this list at each merge.
 in_flight:
+  # 2026-12-09: phase C runs on branch V/phase-c, checkout /Users/m1than/Developer/reader-ai-phase-c (task V.phase-c);
+  # the wave-5 entries below are merged (main d68a6aa5, #54) and kept only as history.
   # Plan: docs/plans/finish-v1-2026-12.md. Owner 2026-12-07: «на сегодня остановимся только на фазе A» — phase B
   # starts in the next session. 2026-12-07 ~00:55 the owner stopped all agents for the day; each branch below is pushed,
   # and unfinished edits remain uncommitted in its worktree (events-notify 1, learning-rev 14, kb-mcp 18, export 8
@@ -5652,6 +5654,34 @@ tasks:
       spec: "WEB-AUTHORING (approved by agent 2026-12-08; deep-reviewer (Opus) 5 rounds, round 5 approve; paired revisions promoted in SRV-PIPELINE FR-PIPELINE-35, WEB-UI FR-UI-38/-30/-15, WEB-MANAGE FR-MANAGE-3, WEB-NOTEBOOK FR-NOTEBOOK-12). Red aed8bc45, Green from df4a111c",
       note: "Green in place: the G1 sector review (web/src/authoring/sectors), the G2 lesson review and publish with the stale rule (web/src/authoring/review), compile progress and polling (progress/), the live hook (live.ts), the server's membership on the sectors GET, the lazy routes, the course menu's Review sectors, FR-UI-15's Review and publish link and g2_state, and the Storybook stories (Storybook build passes). Checks before code review round 1: web unit tests 1166 of 1171 pass; server tests/pipeline 366 pass; ruff and mypy pass on the touched server module; trace-check T0-T10 pass. Waits for B4 event kinds (typecheck), then Playwright + Opus code review. The only typecheck error left is WAKE_KINDS (live.ts, live.typecheck.ts) naming pipeline.stage_done, pipeline.g1_waiting and pipeline.g2_waiting, which B4 registers; per the coordinator (2026-12-08) it is not touched here. The Red test typing errors (messages.test.ts, publish.test.tsx) and the five not_publishable rows of LessonReview.test.tsx are fixed with the Green note 2026-12-08 in WEB-AUTHORING.yaml. Code review round 1 (Opus, VERDICT changes, 10 blocking and the non-blocking items) is fixed in the commits after 76ba42be, with the Green note 2026-12-08 (code review round 1) in WEB-AUTHORING.yaml and SRV-PIPELINE.yaml. Opus code review: 3 rounds, round 3 approve (round 2 fixes in 958abef9; round 3 test pins in the next commit). Not yet run: the Playwright e2e (e2e/web/authoring, edited in round 1)." }
 
+  - { id: V.phase-c, stage: V, kind: live, status: in_progress, needs: [], branch: V/phase-c,
+      what: "Finish v1 phase C (docs/plans/finish-v1-2026-12.md): one validation run on main d68a6aa5 (V/wave5, #54)",
+      owner_decisions: "2026-12-09: phase C started by the owner; `reader up` and the live runs through Haiku agents
+        (fewest tokens), fixes on Sonnet, reviews on Opus; the provider credential is a dedicated token the owner put in
+        the Keychain item reader-ai/claude-oauth-token and will revoke after phase C",
+      result: "2026-12-09. (1) CI: main's tree equals V/wave5's (LOCAL CI PASS there). (2) reader up first failed
+        build_failed: caddy.Dockerfile lacked web/patch/excalidraw-patch.ts (fixed 8094d8b2, a1c3ac45; OPS-DEPLOY
+        FR-DEPLOY-2; Opus approve). The Docker VM disk was full (26 MB free; the first DoD pytest had 1092 errors):
+        build cache and dangling images pruned, 89 GB free; no volume or named image touched. verify-all final: 72/72
+        live, browser 751/751, vitest 1526/1526, pytest 6478 passed and 2 load-flaky (fixed with an SRV-OBS note; the
+        DoD report re-run follows). Live slice: the lesson check opened /lessons first (2c0310c1). (3) Free stages:
+        stage-2..7 scripts had hard-coded `not built` gaps for features phases A/B built; replaced by real free checks
+        or gaps with accurate reasons (Sonnet; Opus 3 rounds, approve): stage-3 39/39 PASS, stage-4 29/29 PASS,
+        stage-2, -5, -6, -7 fail only on gaps that need credit, a real Telegram send, a DB write, a container kill
+        or shareable material; stage-7's MCP find check was wrong (personal-use L1 is never served on mcp,
+        FR-SEARCH-30, INV-MCP-1), now asserts the invariant. stage-V-kernel-b 5/5 PASS on runtime B, switched back to
+        docker. (4) Paid, once each under stage_live_by_agent: stage-5 L02 compile $2.713907, 602 s, ended
+        budget_exhausted (loop_cap_task: the owner's draft task budget $4.00 admits one revise loop, FR-PIPELINE-13),
+        G2 not reached; stage-2 tutor question: run 1 $0 (obs_live.py KeyError before the ask, fixed 44312910), run 2
+        answered, trace within 30 s, cost oracle PASS; its two key checks failed on a stale VEC-OBS-2 (request_id,
+        gen_ai.response.id from the real API's request-id header) and a stale tag check (FR-OBS-12 trace tags read
+        as resource keys): fixed 4aceeced, b2eb5fc9, 3b84509c (Opus 2 rounds, approve; [image] canary PASS, no credit).
+        load-flaky: test_cli_image abort bound 4.5 s (SRV-AGENT note)",
+      open_for_owner: "(a) the L02 compile needs a larger draft task budget (reader.yaml budget_usd_per_lesson, e.g.
+        8.0) to reach G2; no paid run left under stage_live_by_agent for stage-5 or stage-2; (b) the plan's 'one intake
+        through the model' has no live script and no standing authorization (only the intake-cost spike, already run);
+        (c) owner-run gaps: Telegram test send, worker kill during a sleep job, the missed-day nudge, the friction live
+        leg (e2e/live/session.sh writes a habit entry)" }
   # Stage 9 — pilot rollout and load measurement
   - { id: S9.rolling-compile, stage: 9, kind: setup, status: todo, needs: [S6.live],
       what: "keep two plan stages of the Bashir course compiled ahead of the owner; spends credit per lesson (ledger)" }
