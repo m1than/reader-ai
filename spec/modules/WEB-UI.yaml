@@ -115,8 +115,7 @@ defers:
   - "client generated from the server's OpenAPI: stage 4"
   - "own passkey ceremony pages in the SPA (replacing SRV-AUTH FR-AUTH-14): stage 4b"
   - "Storybook live token editor, library gallery under Calm, the owner's design gate: stage 4b (Storybook served at /storybook: FR-UI-36, V/ops-gaps 2026-12-07)"
-  - "course progress and lesson status: stage 6"
-  - "KB, export, habits, recall views: stages 6–7 (sharing and cohorts left the product, ADR-0045)"
+  - "KB and export views: stages 6–7 (sharing and cohorts left the product, ADR-0045; habit setup, the habit tracker and the recall deck are WEB-SESSION's FR-SESSION-12, -13 and -7)"
   - "mobile layout polish below 360 px width: stage 9"
 
 normative:
@@ -175,6 +174,7 @@ requirements:
       `^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$` and must not be `.` or `..` (VEC-UI-2 `bad_ids`), otherwise the not-found
       view renders and no request for that lesson is made (design pass: the shell's course sidebar, FR-UI-17, still
       runs its `GET /api/lessons` list query on every page, so the oracle is "no `/api/lessons/<id>` request"). [unit]
+      **Session revision (promoted 2026-12-08 with its Red tests; WEB-UI `session_revision`; ADR-0010, ADR-0041).** The route table changes: `/` is WEB-SESSION's home (FR-SESSION-4), a lazy chunk that loads the `session` catalogues with it (FR-UI-31's `withAreas`); the lesson list moves to `/lessons`; new lazy routes of the same chunk: `/progress` (FR-SESSION-13), `/habit` (FR-SESSION-12), `/recall` (FR-SESSION-7) and `/review/$routeId` (FR-SESSION-8), where `$routeId` must match `^[0-9a-f]{64}$` (SRV-LEARNER's route id), otherwise the not-found view renders and no `/api/learner/` request is made. Every signed-in user reaches them. A `/` URL whose hash is `#course-<course_id>` replaces the location with `/lessons#course-<course_id>` (history `replace`), so the existing course links (WEB-NOTEBOOK FR-NOTEBOOK-1 and -11, WEB-MANAGE FR-MANAGE-5's material list) keep working. The not-found view's link ("Back to lessons") goes to `/lessons`. Every other link that names the lesson list moves to `/lessons` too, as a path-only paired change in its own spec: WEB-PLAN FR-IMPORT-6's done link "Go to the lesson list" (web/src/import/plan/PlanSection.tsx line 346) and SRV-GOAL FR-GOAL-27's "Back to the lessons" (web/src/goal/GoalPage.tsx line 166; test web/src/goal/page.test.tsx line 169), as WEB-NOTEBOOK's breadcrumb and "Back to lessons" do (FR-NOTEBOOK-11, -12 as revised). The brand link keeps `/` (the home). Tests: web/src/app/app.test.tsx and web/src/app/design.test.tsx mount the list at `/lessons`; new web/src/app/session-route.test.tsx: `/` renders WEB-SESSION's home through its lazy route with `withAreas` listing `session`, the four new routes, a bad route id renders not-found with no `/api/learner/` request, `/#course-<id>` lands on `/lessons#course-<id>`, the not-found link targets `/lessons`. Green note 2026-12-08: the `/#course-<id>` case starts the browser history at `/#course-c1` and renders AppRoot without `initialPath`, because an in-memory history leaves `window.location` unchanged; the redirect is a history replace, so the test reads the browser location.
   - id: FR-UI-4
     text: >-
       API client: one module with a typed function per route the slice calls (`me`, `signOut`, `listLessons`,
@@ -252,6 +252,7 @@ requirements:
       Dark, Empty, a large course (30 lessons, 2 published) and WithCompileSlot (a stub slot); [live] the `ui` step:
       on `/` every published lesson of `GET /api/lessons` has a visible `a[href="/lessons/<id>"]` before any click,
       and each group of more than 12 lessons starts collapsed with exactly its published rows shown.
+      **Session revision (promoted 2026-12-08; FR-UI-6 as revised by WEB-UI `session_revision`).** As in force, at `/lessons` instead of `/`: the list, the Continue block (unchanged: published lessons of every course, most recent first, at most 5), the course groups, rows and compile slot. Opening `/lessons#course-<course_id>` expands that group and scrolls it into view. The [live] oracle reads: on `/lessons` every published lesson of `GET /api/lessons` has a visible `a[href="/lessons/<id>"]` before any click, and each group of more than 12 lessons starts collapsed with exactly its published rows shown. Tests: the unit cases of FR-UI-6 (Continue block, summary, 12-row rule, toggle, hash expand, compile slot) mount `/lessons`; e2e/web/live/owner.slice.ts's `ui` step reads the list at `/lessons`; e2e/web/ui/*.spec.ts cases that open the list open `/lessons`.
   - id: FR-UI-7
     text: >-
       Notices: one toast region for app-level messages (sign-out failure, network loss, the notebook's kernel notices
@@ -285,6 +286,36 @@ requirements:
       app CSP's `img-src 'self' blob:` would block it anyway. The test pins the distinct `data:` URLs at exactly these
       2 — the library's (in the CSS) and CodeMirror's (in the chunk whose source map lists `@codemirror/view`, never
       an initial chunk) — so any new literal fails the build check until it is reviewed.
+      **Data-URL revision (promoted 2026-12-08 with its Red tests; WEB-UI `data_url_revision`; ADR-0047, ADR-0013).**
+      It replaces the pin of 2 distinct literals above. A *site* is a position of `data:` in a `.css`, `.js` or
+      `.html` file of the build that is (A) after `url(` (optional whitespace and quote), (B) after a quote or backtick
+      and followed by a MIME type `type/subtype` of any type, or (C) after a backtick and followed by `${` (a run-time
+      type). Every site belongs to exactly one row of `DATA_URL_SITES` (data, web/src/app/data-urls.ts), which holds the
+      12 rows of the revision's `literals`, each with its literal, package name, version, package file, number of sites
+      in that file and number of build sites. A site belongs to a row when the text from its `data:` starts with the
+      row's literal (whitespace removed, every quote or backtick read as `"`) and its file is the row's chunk: for the
+      library row, the app stylesheet; for every other row, a JS chunk whose source map lists the row's package file.
+      Pins, each failing the build check on its own: the installed version of each row's package; the row's number of
+      sites in its package file (the same scans and the same literal match); the row's number of build sites (13 in
+      all); no row without a site (a table that outgrew the build fails too); no site outside the rows; no site of any
+      row except the library's in an initial chunk. Scan (D), a bare `data:` string (a quote, `data:`, the same quote),
+      finds scheme compares, not URLs: exactly 2 in the build, one in the chunk whose source map lists dompurify
+      3.5.1's dist/purify.es.mjs and one in the chunk that lists cytoscape 3.35.0's dist/cytoscape.esm.mjs, each
+      package at its pinned version. So any new literal, a changed dependency version or a moved site fails until a
+      reviewed spec change adds its row with its CSP effect and path evidence. Every row's path is unreachable in the
+      product (the revision's `literals` give the evidence per row). WEB-DIAGRAM FR-DIAGRAM-14 checks this at run time
+      in two ways. A diagram page never requests a chunk that holds a site of rows 3 to 11. Row 12 sits in the Canvas
+      chunk, which every diagram page requests, so its check is the zero-violation oracle together with FR-DIAGRAM-7's
+      refusals. A data: URL joined at run time from its parts is found by no scan; the zero-violation oracles of
+      FR-DIAGRAM-14 and INV-UI-4 are its backstop. A change that makes one of these paths reachable must first remove
+      its literal (a WEB-DIAGRAM patch row, or an emitted file or blob: URL) or come with a reviewed CSP change.
+      [unit] web/src/app/build.test.ts over the shared production build: every site of scans A, B and C maps to
+      exactly one row by literal and chunk; per-row site counts equal `build_sites`; no row has 0 sites; no row other
+      than the library's has a site in an initial chunk; each row's package version equals the installed package.json's
+      and the same scans find the row's pinned number of sites in its package file; scan D finds exactly 2 bare
+      strings, one per pinned package chunk; the scans' own fixture oracle and the tampers that must fail. The one
+      measured difference from the revision's table: the installed @acme/ui package.json says `0.0.0` (the vendored
+      tarball is release v0.1.0), so row 1 pins `0.0.0` and the release is caught by the pinned site counts.
   - id: FR-UI-10
     text: >-
       Layout and type (WEB polish, from the live screenshots of 2026-11-23; design pass, from the audit of the same
@@ -416,6 +447,7 @@ requirements:
       critical axe issue while the drawer is open; at 1200 and 1280 px no horizontal scroll, the header's nav visible
       with the same four names. [story] the shell's loading state, the header for an owner, an owner with a pending
       sign-up (the badge) and a learner, the drawer's nav with the badge, `StateBlock` Light and Dark.
+      **Session revision (promoted 2026-12-08; FR-UI-11 as revised by WEB-UI `session_revision`).** The header changes: `NAV_ITEMS`' "Lessons" entry has `to: '/lessons'` and is current (`aria-current="page"`) on `/lessons` and `/lessons/*`; on `/` and on the session pages (`/progress`, `/habit`, `/recall`, `/review/*`) no `NAV_ITEMS` entry is current, and the brand link to `/` carries `aria-current="page"` on `/` only. No entry is added, so the header's overflow matrix (FR-UI-11, FR-UI-34) is unchanged. The skip link, the single `main#content` and the state blocks hold on the new pages too. Tests: the `aria-current` cases (on `/` now the brand; on `/lessons` and `/lessons/w01` "Lessons"), the `NAV_ITEMS` list in design.test.tsx and the fallback-nav list in lazy.test.tsx (`/lessons`); the single `main#content` case gains `/progress`; e2e/web/ui/header.spec.ts's pages gain `/lessons` beside `/`.
   # Amendment (2026-11-23, V/plan; reviewed with SRV-PLAN, deep-reviewer round 4 approve on d9f655a), promoted with
   # its Red tests. Until the upload track lands, `/import` shows WEB-PLAN's "Your sources" list and the study-time
   # and plan steps for already-imported materials; the drop zone joins later.
@@ -579,6 +611,7 @@ requirements:
       gone; the stopped state with the chip, Retry and the Resume dialog; light and dark; axe and horizontal scroll as
       above; no CSP violation. The row is located inside its course group (`#course-c-fixture li`): since the design
       pass a published lesson's title also appears in the Continue block (fix 2026-11-24).
+      **Session revision (promoted 2026-12-08; FR-UI-15 as revised by WEB-UI `session_revision`).** The lesson list is at `/lessons` (FR-UI-6 as revised): the owner's compile control, the run-state read (`GET /api/compiles`), the draft chip and the polling run on the list there; on `/` (WEB-SESSION's home) no compile control renders and no `GET /api/compiles` is made. The lesson page's control is unchanged. Tests: web/src/app/compile.test.tsx mounts the list at `/lessons` instead of `/` (every `mount('/'` in the file); e2e/web/ui/compile.spec.ts opens `/lessons` instead of `/`; added: `/` makes no `GET /api/compiles` request (web/src/app/session-route.test.tsx).
   # Design pass (2026-11-23, V/design-pass, owner-approved P1/P2 audit items). FR-UI-13..15 belong to other branches
   # (upload first run, sign-ups, compile UI); this pass starts at FR-UI-16.
   - id: FR-UI-16
@@ -676,6 +709,7 @@ requirements:
         non-empty list.
       [unit] the redirect (owner with nothing, owner with a material, non-owner, an error); [browser] the first-run
       redirect under the production CSP.
+      **Session revision (promoted 2026-12-08; FR-UI-13 as revised by WEB-UI `session_revision`).** As in force; the first-run redirect stays on `/`, which is now the home: for the owner, the shell reads `GET /api/lessons` and, when it is empty, `GET /api/materials` before the home renders its step, and the redirect to `/import` wins over WEB-SESSION's `none` step. A non-owner never calls `/api/materials` and sees the `none` step without an `/import` link (WEB-SESSION FR-SESSION-4). Tests: unchanged oracles (owner with nothing, owner with a material, non-owner, an error) on `/`; added: the home renders no step before the owner's redirect decision (web/src/app/session-route.test.tsx).
   - id: FR-UI-33   # was FR-UI-31 on V/obs-mlflow-phase2-impl; renumbered at the merge (V/manage took FR-UI-30..32)
     text: >-
       Paired SRV-OBS phase 2 change (FR-OBS-23, -24, -25, -32; ADR-0038). /observability gains, owner only:
@@ -723,6 +757,7 @@ requirements:
       stays the durable size gate. **Tests pin English:** web/playwright.config.ts sets `use.locale: 'en-US'`; the
       Vitest setup clears `reader-ai.locale` before each test; the three live `newContext()` calls pass `locale:
       'en-US'` (amendment note).
+      **Session revision (promoted 2026-12-08; FR-UI-30 as revised by WEB-UI `session_revision`).** `session` (WEB-SESSION, web/src/session/messages.en.ts and messages.ru.ts) is appended to `I18N_AREAS` and to the Russian loaders (web/src/ui/ru-loaders.ts). Its dates and times use the formatting locale of this requirement. The [build] line also refuses a `web/src/session/` module in an initial chunk (the home is lazy, so NFR-UI-1's 121,153 B gate is unchanged). Tests: web/src/ui/i18n.test.ts's area list gains `session`; web/src/app/build.test.ts's initial-chunk line names `web/src/session/`.
   - id: FR-UI-31
     text: >-
       **First paint, lazy routes and failure.** theme.js (FR-UI-16) resolves the locale before first paint with the
@@ -739,6 +774,7 @@ requirements:
       never sees the English "Lessons" `h1`; with the `ru` chunk request aborted the page renders English with `html
       lang="en"`, the stored value stays `ru`, and the next load (not aborted) is Russian; /, a lesson and /settings in
       both languages at 390 px with no overflow (Russian strings are longer).
+      **Session revision (promoted 2026-12-08; FR-UI-31 as revised by WEB-UI `session_revision`, path only, oracle unchanged).** The [browser] checks that read the list's `h1` "Lessons" in both languages open `/lessons` instead of `/`. Tests (path only): e2e/web/ui/i18n.spec.ts lines 32 and 46; web/src/manage/slot.test.tsx line 31.
   - id: FR-UI-32
     text: >-
       **Language of chrome and content.** `html[lang]` is the interface language. Content carries its own language,
@@ -751,6 +787,7 @@ requirements:
       of interface language × lesson language (en/en, en/ru, ru/en, ru/ru): the toolbar's computed language is the
       interface's, the title, a markdown block and an output carry the lesson's; a Russian course title in an English
       list carries `lang="ru"`.
+      **Session revision (promoted 2026-12-08; FR-UI-32 as revised by WEB-UI `session_revision`, path only, oracle unchanged).** The four-combination check that renders the list's course title mounts `/lessons` instead of `/`. Test (path only): web/src/notebook/lang-split.test.tsx line 110.
   # Paired item (2026-12-04, task V.kb-g2-route; WEB-KB and SRV-KB FR-KB-12): reviewed with WEB-KB (deep-reviewer
   # round 1 changes: the header overflow test; round 2 approve on 4b7f73c1); promoted with its Red tests.
   - id: FR-UI-34
@@ -941,8 +978,12 @@ nfr:
       124,206 B (REF-UI-2). Design pass (review B1, 2026-11-23): the initial chunk measured 111,507 B before the pass;
       the user menu and the drawer load lazily (FR-UI-11, FR-UI-17), so the threshold is unchanged. The build test
       shares one production build with WEB-NOTEBOOK's NFR-NOTEBOOK-1, built with `build.sourcemap: 'hidden'` (maps
-      written, no `sourceMappingURL` comment, so the measured bytes are those served).
-    threshold: 121153
+      written, no `sourceMappingURL` comment, so the measured bytes are those served). Owner decision (2026-12-08, in
+      the session: "да пофиг, это норм", on the wave-5 overshoot): the threshold rises to the size measured on V/wave5
+      after the B1 merge (2026-12-09: 123,259 B over 4 initial chunks, with WEB-SESSION, WEB-AUTHORING, WEB-KB and
+      SRV-EXPORT's web download merged), rounded up to 124,000 B; it was 121,153 B. The structural checks (FR-UI-30, FR-UI-37 [build])
+      are unchanged.
+    threshold: 124000
     verified_by: test
 
 vectors:
@@ -993,3 +1034,418 @@ vectors:
 # routes.tsx; a module with no imports) instead of a uuid only; any other id renders not-found without a request.
 # No requirement or test of this spec changes.
 
+# ---- Proposed revision (2026-12-08, V/web-session, task B1; paired with WEB-SESSION and WEB-NOTEBOOK's
+# answer_controls_revision). Status proposed: nothing here is in force. The home of ADR-0010's Obvious row takes `/`;
+# the lesson list moves to `/lessons`. Reviewed with WEB-SESSION (deep-reviewer round 1, non-blocking 21 and 22).
+session_revision:
+  task: V.web-session
+  branch: V/web-session
+  status: promoted
+  promoted_at: 2026-12-08
+  promoted: >-
+    With its Red tests (H2), the revised ids FR-UI-3, -6, -11, -13, -15, -30, -31 and -32 carry their revision text
+    in their own `text` after the lead "Session revision (promoted 2026-12-08 ...)" (the OPS-SANDBOX pattern); the
+    revision's review and paired-test lists stay here as reviewed. The defer "course progress and lesson status:
+    stage 6" left `defers`, and "KB, export, habits, recall views" became "KB and export views". The DoD index
+    edits (spec/fixtures/OPS-DOD/operations.yaml) are in the same commit.
+  adr: [ADR-0010, ADR-0041]
+  review: "deep-reviewer (Opus) 5 rounds, round 5 approve (non-blocking 3 to 5 applied: the SRV-GOAL heading with page.test.tsx:169, also in FR-UI-3's tests; the promotion names PlanSection.tsx:346, GoalPage.tsx:166 and page.test.tsx:169; the owning-spec rule for P7). Not promoted here. Round 1 (with WEB-SESSION): changes, 10 blocking; all applied in d4552f45. This block answers its non-blocking 21 (the `session` area, the formatting locale) and 22 (the paired list: FR-UI-6's Continue block and its oracles, the line-226 [live] oracle, FR-UI-11's aria-current on `/` and the Lessons entry, FR-UI-13's redirect, web/playwright.config.ts, web/test-server/** stubs; no path conflicts: web/src/session/** is WEB-SESSION's alone)."
+  review_round_2: "deep-reviewer (Opus) round 2: changes, 3 blocking; blocking 1 applied here: the move to `/lessons` now pairs every approved test it breaks (FR-UI-15 and web/src/app/compile.test.tsx, e2e/web/ui/compile.spec.ts; WEB-MANAGE's course.test.tsx, lesson.test.tsx and manage.spec.ts; owner.slice.ts's four `/` steps; slice.live.ts's list test and PAGE_TEMPLATES; the DoD index's pages); non-blocking 14: the promotion removes the defers WEB-SESSION delivers."
+  review_round_3: "deep-reviewer (Opus) round 3: changes, 1 blocking: the broken-test list was incomplete; `paired_tests` now names every approved test that opens `/` expecting the list (goal.test.tsx:16, slot.test.tsx:31, course.test.tsx:136, lang-split.test.tsx:110, signups-link.test.tsx:61-62, csp.spec.ts:22 and :44, i18n.spec.ts:32 and :46, polish.test.tsx:28-102, lazy.test.tsx:26, all of compile.test.tsx), from a repo grep, plus the checked-and-unchanged ones; FR-UI-31 and FR-UI-32 join revised_ids as path only. Non-blocking applied: slice.live.ts's axe scans and PAGE_TEMPLATES rows for the five session pages; AppRoot.stories.tsx:8 in paired_files."
+  review_round_4: "deep-reviewer (Opus) round 4: changes, 1 blocking (the round-3 list verified by an independent grep): the lessons links that still pointed at `/` now pair as path-only changes, WEB-PLAN FR-IMPORT-6's done link (PlanSection.tsx:346; WEB-PLAN has no href test) and SRV-GOAL FR-GOAL-27's link (GoalPage.tsx:166; page.test.tsx:169 under H2), with a note in each spec; FR-UI-3's 'not changed' sentence replaced. Non-blocking applied: signups-link.test.tsx lines 36, 53 and 56 in the checked list; the DoD row auth.signout ('Sign out', operations.yaml:111) named, its a11y evidence from the home's new axe scan."
+  promotion: >-
+    Once approved, the revised ids' texts below replace the in-force texts of FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13,
+    FR-UI-15, FR-UI-30, FR-UI-31 and FR-UI-32 only together with their Red tests and WEB-SESSION's first Red unit (one module per unit,
+    T5); the replaced texts stay here verbatim as reviewed. The same promotion edits `defers`: "course progress and
+    lesson status: stage 6" leaves (WEB-SESSION FR-SESSION-13's progress page and the per-lesson done and skipped
+    state of WEB-MANAGE), and "KB, export, habits, recall views: stages 6–7 (…)" becomes "KB and export views:
+    stages 6–7 (sharing and cohorts left the product, ADR-0045)" (habit setup, the habit tracker and the recall deck
+    are WEB-SESSION's FR-SESSION-12, -13 and -7). The promoting commit also changes the paired lesson-list links and
+    their test: web/src/import/plan/PlanSection.tsx line 346 (WEB-PLAN FR-IMPORT-6), web/src/goal/GoalPage.tsx line
+    166 and web/src/goal/page.test.tsx line 169 (SRV-GOAL FR-GOAL-27), each to `/lessons`.
+    The PR that edits a paired test also touches that test's owning spec file (WEB-UI, WEB-MANAGE, WEB-NOTEBOOK,
+    SRV-GOAL), since P7 runs per spec file.
+  revised_ids: [FR-UI-3, FR-UI-6, FR-UI-11, FR-UI-13, FR-UI-15, FR-UI-30, FR-UI-31, FR-UI-32]
+  proposed_revisions:
+    - id: FR-UI-3
+      text: >-
+        As in force, with the route table changed: `/` is WEB-SESSION's home (FR-SESSION-4), a lazy chunk that loads the
+        `session` catalogues with it (FR-UI-31's `withAreas`); the lesson list moves to `/lessons`; new lazy routes of
+        the same chunk: `/progress` (FR-SESSION-13), `/habit` (FR-SESSION-12), `/recall` (FR-SESSION-7) and
+        `/review/$routeId` (FR-SESSION-8), where `$routeId` must match `^[0-9a-f]{64}$` (SRV-LEARNER's route id),
+        otherwise the not-found view renders and no `/api/learner/` request is made. Every signed-in user reaches them.
+        A `/` URL whose hash is `#course-<course_id>` replaces the location with `/lessons#course-<course_id>` (history
+        `replace`), so the existing course links (WEB-NOTEBOOK FR-NOTEBOOK-1 and -11, WEB-MANAGE FR-MANAGE-5's
+        material list) keep working. The not-found view's link ("Back to lessons") goes to `/lessons`. Every other link that
+        names the lesson list moves to `/lessons` too, as a path-only paired change in its own spec: WEB-PLAN
+        FR-IMPORT-6's done link "Go to the lesson list" (web/src/import/plan/PlanSection.tsx line 346; WEB-PLAN has no
+        test of its href) and SRV-GOAL FR-GOAL-27's "Back to the lessons" (web/src/goal/GoalPage.tsx line 166; test
+        web/src/goal/page.test.tsx line 169), as WEB-NOTEBOOK's breadcrumb and "Back to lessons" do (FR-NOTEBOOK-11,
+        -12 as revised). The brand link keeps `/` (the home).
+      tests: >-
+        Changed: web/src/app/app.test.tsx and web/src/app/design.test.tsx mount the list at `/lessons` instead of `/`;
+        a new web/src/app/session-route.test.tsx: `/` renders WEB-SESSION's home through its lazy route with
+        `withAreas` listing `session`, the four new routes, a bad route id renders not-found with no `/api/learner/`
+        request, `/#course-<id>` lands on `/lessons#course-<id>`, the not-found link targets `/lessons`. Paired, path
+        only (SRV-GOAL FR-GOAL-27): web/src/goal/page.test.tsx line 169 expects the "Back to the lessons" href
+        `/lessons` instead of `/`.
+    - id: FR-UI-6
+      text: >-
+        As in force, at `/lessons` instead of `/`: the list, the Continue block (unchanged: published lessons of every
+        course, most recent first, at most 5), the course groups, rows and compile slot. Opening
+        `/lessons#course-<course_id>` expands that group and scrolls it into view. The [live] oracle reads: on
+        `/lessons` every published lesson of `GET /api/lessons` has a visible `a[href="/lessons/<id>"]` before any click,
+        and each group of more than 12 lessons starts collapsed with exactly its published rows shown.
+      tests: >-
+        Changed: the unit cases of FR-UI-6 (Continue block, summary, 12-row rule, toggle, hash expand, compile slot)
+        mount `/lessons`; e2e/web/live/owner.slice.ts's `ui` step reads the list at `/lessons`; e2e/web/ui/*.spec.ts
+        cases that open the list open `/lessons`. Oracles otherwise unchanged.
+    - id: FR-UI-11
+      text: >-
+        As in force, with the header changed: `NAV_ITEMS`' "Lessons" entry has `to: '/lessons'` and is current
+        (`aria-current="page"`) on `/lessons` and `/lessons/*`; on `/` and on the session pages (`/progress`, `/habit`,
+        `/recall`, `/review/*`) no `NAV_ITEMS` entry is current, and the brand link to `/` carries
+        `aria-current="page"` on `/` only. No entry is added, so the header's overflow matrix (FR-UI-11, FR-UI-34) is
+        unchanged. The skip link, the single `main#content` and the state blocks hold on the new pages too.
+      tests: >-
+        Changed: the `aria-current` cases (on `/` now the brand; on `/lessons` and `/lessons/w01` "Lessons"), the
+        `NAV_ITEMS` list in design.test.tsx and the fallback-nav list in lazy.test.tsx (`/lessons`); the single
+        `main#content` case gains `/progress`; e2e/web/ui/header.spec.ts's pages gain `/lessons` beside `/`.
+    - id: FR-UI-13
+      text: >-
+        As in force; the first-run redirect stays on `/`, which is now the home: for the owner, the shell reads
+        `GET /api/lessons` and, when it is empty, `GET /api/materials` before the home renders its step, and the
+        redirect to `/import` wins over WEB-SESSION's `none` step. A non-owner never calls `/api/materials` and sees the
+        `none` step without an `/import` link (WEB-SESSION FR-SESSION-4).
+      tests: >-
+        Unchanged oracles (owner with nothing, owner with a material, non-owner, an error) on `/`; added: the home
+        renders no step before the owner's redirect decision.
+    - id: FR-UI-15
+      text: >-
+        As in force, with the lesson list at `/lessons` (FR-UI-6 as revised): the owner's compile control, the run-state
+        read (`GET /api/compiles`), the draft chip and the polling run on the list there; on `/` (WEB-SESSION's home)
+        no compile control renders and no `GET /api/compiles` is made. The lesson page's control is unchanged.
+      tests: >-
+        Changed: web/src/app/compile.test.tsx mounts the list at `/lessons` instead of `/`: every `mount('/', …)` in
+        the file (22 on this branch; round 3 counted 26; every one); e2e/web/ui/compile.spec.ts opens
+        `/lessons` instead of `/` (lines 56 and 100). Oracles otherwise unchanged; added: `/` makes no
+        `GET /api/compiles` request.
+    - id: FR-UI-30
+      text: >-
+        As in force, with `session` (WEB-SESSION, web/src/session/messages.en.ts and messages.ru.ts) appended to
+        `I18N_AREAS` and to the Russian loaders (web/src/ui/ru-loaders.ts). Its dates and times use the formatting
+        locale of this requirement. The [build] line also refuses a `web/src/session/` module in an initial chunk
+        (the home is lazy, so NFR-UI-1's 121,153 B gate is unchanged).
+      tests: >-
+        Changed: web/src/ui/i18n.test.ts's area list gains `session`; web/src/app/build.test.ts's initial-chunk line
+        names `web/src/session/`.
+    - id: FR-UI-31
+      text: >-
+        As in force; path only, oracle unchanged: the [browser] checks that read the list's `h1` "Lessons" in both
+        languages open `/lessons` instead of `/`.
+      tests: >-
+        Changed (path only): e2e/web/ui/i18n.spec.ts lines 32 and 46; web/src/manage/slot.test.tsx line 31.
+    - id: FR-UI-32
+      text: >-
+        As in force; path only, oracle unchanged: the four-combination check that renders the list's course title
+        mounts `/lessons` instead of `/`.
+      tests: >-
+        Changed (path only): web/src/notebook/lang-split.test.tsx line 110.
+  paired_files: >-
+    web/playwright.config.ts adds `session/**/*.spec.ts` to the top-level `testMatch` and to the `chromium` project.
+    web/test-server/** stubs the routes WEB-SESSION calls from its fixtures (VEC-SESSION-1 to -3:
+    `/api/habit/plan`, `/api/habit/tracker`, `/api/habit/metrics`, `/api/habit/intention`, `/api/habit/entries`,
+    `/api/learner/sessions`, `/api/learner/sessions/{id}/end`, `/api/learner/events`, `/api/learner/state`,
+    `/api/learner/routes`, `/api/learner/diagnoses`, `/api/recall/due`, `/api/recall/cards`), records the posted
+    events and entries for the [browser] oracles, answers with no added latency, and `POST /__test__/reset` restores
+    them. No `web/src/session/**` file is WEB-UI's, and no WEB-UI path is WEB-SESSION's.
+    web/src/app/AppRoot.stories.tsx (line 8, `initialPath: '/'` with only `/api/me` and `/api/lessons` stubbed): its
+    `initialPath` becomes `/lessons`, so the story keeps showing the list (FR-UI-8's Light and Dark stories); the home
+    has its own stories in web/src/session/Home.stories.tsx.
+  paired_tests: >-
+    Every approved test that opens `/` and expects the lesson list changes with this revision (H2: P7 checks per
+    spec file, so this list is the safeguard), listed by owner, each with "path only, oracle unchanged" unless said
+    otherwise. Found by grepping web/src and e2e for `initialPath="/"`, `initialPath: '/'`, `mount('/'`,
+    `path = '/'` and `goto('/')` on V/web-session.
+    **WEB-UI** (this spec): web/src/app/app.test.tsx (lines 57, 63, 85, 110, 115) and web/src/app/design.test.tsx
+    (every `mount('/'…)`, lines 95 to 574, and the direct AppRoot render at line 378), FR-UI-3 and FR-UI-6;
+    web/src/app/compile.test.tsx: every `mount('/', …)` in the file (22 on this branch by `grep -o "mount('/'"`;
+    round 3 counted 26: the rule is every one), FR-UI-15; e2e/web/ui/compile.spec.ts lines 56 and 100, FR-UI-15;
+    web/src/app/polish.test.tsx lines 28 to 102 (its six `mount('/', …)` calls at 28, 55, 82, 89, 95 and 102), FR-UI-6
+    and FR-UI-11; web/src/app/lazy.test.tsx line 26 (the AppRoot render whose page shows the h1 "Lessons"), FR-UI-11;
+    web/src/app/signups-link.test.tsx lines 61 and 62 (`mount('/', …)`, then the h1 "Lessons"), FR-UI-14;
+    e2e/web/ui/csp.spec.ts lines 22 and 44 (`page.goto('/')`, then `#course-c-fixture` and "Digests"), INV-UI-4;
+    e2e/web/ui/i18n.spec.ts lines 32 and 46 (`page.goto('/')`, then the `#content h1` "Lessons" in Russian and in
+    English), FR-UI-31; web/src/notebook/lang-split.test.tsx line 110 (AppRoot at `/`, then the course heading),
+    FR-UI-32 (a WEB-UI requirement; the file sits in WEB-NOTEBOOK's paths). FR-UI-31 and FR-UI-32 join `revised_ids`
+    as path only, oracle unchanged.
+    **SRV-GOAL** (paired note at the end of SRV-GOAL.yaml): web/src/goal/page.test.tsx line 169 ("shows not-found and
+    errors": the "Back to the lessons" href `/` becomes `/lessons`), FR-GOAL-27. WEB-PLAN has no test of its done
+    link's href (paired note at the end of WEB-PLAN.yaml).
+    **WEB-MANAGE** (paired note in WEB-MANAGE.yaml `session_pairing`): web/src/manage/course.test.tsx line 12 (the
+    `mount` helper's default `path = '/'`) and line 136 (a direct AppRoot render at `/`); web/src/manage/lesson.test.tsx
+    line 19 (the helper's default); web/src/manage/goal.test.tsx line 16 and web/src/manage/slot.test.tsx line 31
+    (direct AppRoot renders at `/`; slot.test.tsx also traces FR-UI-31); e2e/web/manage/manage.spec.ts lines 51, 90
+    and 226 (`page.goto('/')`).
+    **Checked and unchanged** (they open `/` only to reach the header, the account menu or the first-run redirect,
+    which the home keeps): web/src/app/signups-link.test.tsx lines 36, 53 and 56 (`mount('/', …)` with only the
+    header's Sign-ups link asserted; its lines 61-62 change, above); web/src/app/firstrun.test.tsx line 27 (FR-UI-13; its "keeps the empty list" cases assert
+    only the materials call and no Import heading, which hold on the home); web/src/manage/settings.test.tsx line 50;
+    e2e/web/ui/header.spec.ts line 55; e2e/web/import/plan/import.spec.ts line 32; e2e/web/import/upload.spec.ts
+    line 70; e2e/web/live/slice.live.ts line 218 and owner.slice.ts lines 144, 661 and 722 (sign-out and sign-in
+    sequences).
+    **WEB-UI's live steps** (e2e/web/live/owner.slice.ts, the `ui` and owner steps): the four steps that read the list
+    at `/` (lines 451, 932, 967 and 1035: `page.goto('/')` and `lp.goto('/')`) go to `/lessons`; the `ui` step also
+    measures `/` (the home) for overflow and axe.
+    **SRV-AUTH's learner suite** (e2e/web/live/slice.live.ts, the source of the DoD index's axe evidence): the test
+    "lesson list shows the fixture lesson" (line 233, its `page.goto('/')` at line 235 and `scan('list')` at line 240)
+    opens `/lessons`; `PAGE_TEMPLATES` (line 50) gains the rows `[/^\/lessons$/, '/lessons']`,
+    `[/^\/progress$/, '/progress']`, `[/^\/habit$/, '/habit']`, `[/^\/recall$/, '/recall']` and
+    `[/^\/review\/[0-9a-f]{64}$/, '/review/{route_id}']` beside `/`; and new axe scans (its `scan` helper) run on `/`
+    (the home), `/progress`, `/habit`, `/recall` and, when the stack offers a route, `/review/<route_id>`, so each DoD
+    cell below has an evidence source.
+    **The DoD index** (spec/fixtures/OPS-DOD/operations.yaml; tightening only, no waiver and no
+    `not_user_facing` change, OPS-DOD FR-DOD-12): `lesson.list`'s a11y `pages: ["/"]` becomes `["/lessons"]`; the
+    a11y cells `na: "no web surface yet (WEB-SESSION …)"` get pages: `learner.session` `["/", "/lessons/{lesson_id}"]`,
+    `learner.answer` `["/lessons/{lesson_id}", "/review/{route_id}"]`, `learner.dispute` `["/progress"]`,
+    `recall.review` `["/recall"]`, `habit.intention` `["/habit"]`, `habit.track` `["/progress"]`, each with its
+    WEB-SESSION or WEB-NOTEBOOK items, made in the commit that promotes this revision. The row `auth.signout` ("Sign
+    out", operations.yaml line 111) keeps `a11y: { pages: ["/"] }`: `/` is now the home, so its a11y evidence comes
+    from slice.live.ts's new axe scan of the home (above), not from the list's scan.
+
+# Green notes (2026-12-08, code review round 1, V/web-session). Each records a test change made with its spec change.
+green_notes:
+  - "Note 2026-12-08 (code review round 1, finding 9; web/test-server is WEB-UI's, paired with WEB-SESSION FR-SESSION-8, -13): the test server serves the session lessons of VEC-SESSION-1 (next-step.yaml's base lessons, listed by GET /api/lessons with the WEB-UI lessons), their revisions (friction.yaml and served.yaml, keyed by their sha256 and served under it; A1's revision also holds WEB-DIAGRAM's graph check d01-check with its diagrams, for the answers suite), the review route of friction.yaml (GET /api/learner/routes) and the open bodies of VEC-SESSION-3 (`POST /api/learner/sessions`, 201): a route's open body serves the route's items as review entries; A2 opens with the case's body; A1 opens with the case's dispute item of its own lesson. The `$session_id` placeholder takes the client's id. Unknown route ids are 404 route_unknown. The other routes are unchanged."
+  - "Green note 2026-12-08 (web/test-server is WEB-UI's; paired WEB-SESSION note of the same date, browser fixtures): the test server's learner offers the fixture route by default (review.spec's Start review). `POST /__test__/no-route` switches the offered routes to none; `POST /__test__/recall-first` also offers no route and makes the habit plan's entry the first due recall card (LEARNER_STATES in web/test-server/server.mjs; an unknown name is 404). `POST /__test__/reset` restores the default: the fixture route, the resume entry, and the due list (dueCards and ratedToday, which earlier cases left spent). The home's 'after a rating' case calls `recall-first`; resume.spec's first two cases call `no-route`. No other stub changed."
+  - "Note 2026-12-08 (code review round 3, finding 8): the diagram-era `data:` literals the FR-UI-9 test meets in the built output, with the decision on them, are in `data_url_revision` below (commit 6287cdfa); this note's earlier list is superseded by it. The build-time rewrite plugin that hid them from the check is removed, and web/src/app/build.test.ts is unchanged."
+  - "Green note 2026-12-08 (code review round 3, finding 12; FR-UI-8): the stories' `withServices` decorator (web/src/ui/story.tsx) set the session module's transport, a module global, to the story's stub fetch and never reset it, so app/scan.test.tsx, which renders every story, left the last story's stub behind for the tests after it. The decorator now sets the transport in a wrapper component (before the story's own effects run) and clears it when the story unmounts. New unit file web/src/ui/story.test.tsx (@trace FR-UI-8): a session call reads through the story's stub while the story is mounted and through the global fetch after it unmounts. No existing test or story changed."
+  - "Green note 2026-12-08 (code review round 2, finding 9; web/src/ui/test-setup.ts, the shared test setup): four jsdom tests that mount AppRoot at /lessons/... (lesson.test.tsx 'loads metadata…', compile.test.tsx 'a learner sees the text…', design.test.tsx 'shows the title…', manage/notes.test.tsx 'toggles a bookmark…') timed out at about 1.4 s in `npm test` runs under load and passed alone, because the lesson page now waits for its session's open before it renders (LessonPage.tsx). The setup sets testing-library's asyncUtilTimeout to 3000 ms (default 1000). No test, assertion or expected value changed. The earlier statement in docs/progress.yaml that the timing failures did not recur was wrong: they recurred in the first of two passes."
+  - "Green note 2026-12-08 (code review round 1, finding 12; FR-UI-3): web/src/app/session-route.test.tsx's `/#course-<id>` case asserts that the forward is a history replace (the history length is unchanged, read before the render) and restores the location to `/` in a finally block, so the next case starts from a clean location."
+  - "Green note 2026-12-08 (FR-UI-9, `data_url_revision` promoted; web/src/app/build.test.ts changes with this spec): the case 'emits fonts and images as files and inlines no data: URL' is replaced by the revision's checks: the sites of scans A, B and C map to exactly one DATA_URL_SITES row (web/src/app/data-urls.ts) with per-row build and package-file counts, versions and the initial-chunk rule; scan D pins the 2 bare strings; a fixture oracle for the scans (web/src/app/data-url-scan.ts) and the tampers that must fail. The old test's pin of 2 distinct literals is superseded, not loosened: the table's two library and CodeMirror rows keep their counts and chunk rules, and every other site is a row with its evidence. The installed @acme/ui package.json says `0.0.0` for the v0.1.0 tarball, so row 1 pins `0.0.0` (the revision's table said 0.1.0)."
+  - "Green note 2026-12-08 (code review round 4, finding 4; FR-UI-9; web/src/app/build.test.ts changes with this spec): row 1 also pins the lockfile entry of the vendored tarball (`resolved` file:vendor/acme-ui-v0.1.0.tgz and its sha512 `integrity`, DataUrlRow `lock`), so a new library release fails the pins even if its package.json still says 0.0.0. A new case in pinFindings' tamper list changes the integrity and expects the finding. No oracle was loosened."
+  - "Green note 2026-12-08 (code review round 4, finding 3; FR-UI-9; web/src/app/build.test.ts changes with this spec): scan B also finds a data URL with no MIME type (`data:,x`, `data:;base64,x`) and the scans are case-insensitive (`DATA:image/png`), so the code matches the text's 'any new literal fails'. Measured on the current build: no new site and no new bare string (the pins are unchanged: 13 sites, 2 bare strings). A new fixture case in build.test.ts pins the three shapes, the two kinds of tamper-by-injection (a MIME-less and an uppercase site in an initial chunk) must fail."
+  - "Green note 2026-12-08 (code review round 5, non-blocking; FR-UI-9; web/src/app/build.test.ts changes with this spec): the injection tamper of round 4's finding 3 also covers the `data:;base64,` shape (three shapes now: `data:,`, `data:;base64,`, capitals). No oracle was loosened."
+  - "Green note 2026-12-08 (V.web-session-friction; paired WEB-SESSION note of the same date; web/test-server is WEB-UI's, web/src/app/routes.tsx too): `createAppRouter` subscribes to the router's `onBeforeNavigate` (code review round 4, finding 5; it said `onResolved`) and calls the session module's `navigated()` for an in-app navigation to another path (not the first load), which restarts WEB-SESSION FR-SESSION-14's first-action window; web/src/main.tsx installs the module's listeners as the script loads. The test server's named learner states now start from the default (`Object.assign(state, DEFAULT, STATE)`) and gain `first-choice`, `review-number`, `review-exact`, `review-self`, `recall-a2-first` and `recall-a2-then-a1` (the friction paths of VEC-SESSION-2); the `/__test__/<name>` path accepts digits. No other stub changed."
+  - "Green note 2026-12-09 (merge of V/web-session into V/wave5; FR-UI-3's session revision meets FR-UI-15's WEB-AUTHORING revision): web/src/app/compile.test.tsx's three 'Review and publish in the list' cases, added on V/web-authoring, mounted the lesson list at `/`, which is now the home; they mount it at `/lessons`, with the same oracles. The shell's not-found view links back to `/lessons` (FR-UI-3's session revision). web/src/app/lazy.test.tsx's fallback-nav list gains `/knowledge` (FR-UI-37) after `/concepts`, and web/src/ui/i18n.test.ts's area list ends `authoring`, `session`. The test server's `POST /__test__/export` (SRV-EXPORT's download stub) is handled before the named learner states, whose `/__test__/<name>` pattern also matches it; its answers are unchanged."
+
+# ---- Revision (2026-12-08, V/web-session, task B1): FR-UI-9 for the diagram-era data: URLs. Promoted with its Red
+# tests (see `promoted`). Paired with WEB-DIAGRAM's `data_url_pairing` (FR-DIAGRAM-14's request oracle).
+data_url_revision:
+  task: V.web-session
+  branch: V/web-session
+  status: promoted
+  promoted_at: 2026-12-08
+  promoted: >-
+    With its Red tests (H2), FR-UI-9's revised text is in its own `text` after the lead "Data-URL revision (promoted
+    2026-12-08 ...)" (the OPS-SANDBOX pattern); the `literals` table stays here as the evidence per row, and
+    web/src/app/data-urls.ts carries it as data. Paired with WEB-DIAGRAM `data_url_pairing`, promoted in the same
+    commit.
+  adr: [ADR-0047, ADR-0013]
+  revised_ids: [FR-UI-9]
+  cause: >-
+    ADR-0047 Rework row 6 (Track B1) mounts DiagramView in the lesson and review views, so the app build now holds
+    @excalidraw/excalidraw 0.18.1 (patched by WEB-DIAGRAM FR-DIAGRAM-2) and the lazy chunks it reaches through
+    `import()`: mermaid 11.17.2, @excalidraw/mermaid-to-excalidraw 2.2.2, pica 7.1.1, image-blob-reduce 3.0.1 and the
+    package's own font-subset chunks. The in-force FR-UI-9 pins 2 distinct data: URLs; the build now holds 13
+    data: sites in 8 files (measured 2026-12-08 on `web/dist` of c0b6bdf1 with the three scans below): the 3 sites
+    of the 2 in-force literals and 10 new ones. The in-force test flags 5 of the new ones; the widened scans find
+    the other 5 (non-image MIME types, a run-time type).
+    Raising the pinned count was refused (code review round 2, finding 1); each site is listed below with its origin,
+    the CSP effect and the evidence for its path.
+  csp: >-
+    The app CSP (deploy/Caddyfile line 20, OPS-DEPLOY FR-DEPLOY-7): `default-src 'self'; img-src 'self' blob:;
+    connect-src 'self' wss://localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self';
+    frame-ancestors 'none'`. With no `font-src`, `worker-src` or `script-src`, fonts, workers and scripts fall back to
+    `default-src 'self'`; so a `data:` image, font, frame or worker is blocked and raises a
+    `securitypolicyviolation`. With no `'wasm-unsafe-eval'`, `WebAssembly.instantiate` is blocked too. A string
+    that is only compared with input (a sanitizer test or a scheme check) loads nothing, so CSP has no effect on it.
+  decision: >-
+    Every new site is accepted by evidence. No path that would load one of these URLs runs in the product: each sits
+    behind an entry point that WEB-DIAGRAM removes, hides or blocks (FR-DIAGRAM-8 paste and drop, FR-DIAGRAM-7 and -9
+    no files or image elements, FR-DIAGRAM-10 hidden UI, FR-DIAGRAM-11 shortcuts, FR-DIAGRAM-15 no export, and the
+    patch rows `context-menu-copy-svg` and `context-menu-library`). The two probes have fallbacks, so if their path
+    ever ran, no feature would break; only a violation would be reported. So no new patch row and no CSP allowance is
+    needed. The run-time proof has two oracles in WEB-DIAGRAM FR-DIAGRAM-14 (as paired). (a) The request oracle covers
+    rows 3 to 11: their 9 sites sit in lazy chunks reached only through the package's `import()` edges, and no diagram
+    page requests any of those chunks. (b) Row 12 (`excalidraw-file-data-url`) sits in the Canvas chunk, which every
+    diagram page requests, so the request oracle cannot cover it. Its evidence is the zero-violation oracle: an SVG
+    file's data URL is drawn only as an image element, which `img-src` would report. FR-DIAGRAM-7's `files_refused`
+    and its image-element refusal (`element_type_refused`) keep such a file out of every scene. Considered and not chosen: patch rows that cut the five `import()` edges in the
+    pinned targets (index.js: 2 × `import("@excalidraw/mermaid-to-excalidraw")`; chunk-K2UTITRG.js: `import("pica")`,
+    `import("image-blob-reduce")`, `import("./subset-shared.chunk.js")`, `import("./subset-worker.chunk.js")`). That
+    would remove 9 of the 10 new sites from the build (all but `excalidraw-file-data-url`), but the package's code would then reject at those edges, which
+    the patch would also need to handle. Since the paths are unreachable, the evidence and the pinned table are less code. Any
+    version change of a row's package fails the table (the pinned versions and counts), so a new version is reviewed
+    before it ships. A path that opens on the same versions through our own code (a new prop, an enabled tool, a
+    removed guard) does not change the table. Only the request oracle (rows 3 to 11) and the zero-violation oracle
+    (on the scenarios exercised) catch it, and the cut or a patch row is then the fix. Row 12's evidence is passive:
+    no request check can cover it, so it rests on that oracle staying at zero and on FR-DIAGRAM-7's refusals.
+  scope: >-
+    Storybook is outside FR-UI-9's scan: the scan reads the app build (`web/dist`) only. Storybook's own CSP (FR-UI-36, the
+    Caddyfile's @storybook header) allows `data:` fonts (`font-src 'self' data:`), so a font row such as
+    `excalidraw-subset-woff2` would load there without a violation. Its `img-src 'self' blob:` still blocks data:
+    images.
+  bare_scheme_strings: >-
+    Two bare `data:` strings (a quote, `data:`, the same quote) are scheme compares, not URLs: DOMPurify 3.5.1's
+    attribute check (dist/purify.es.mjs, 1; bundled into chunk-DU6HZSFF) and cytoscape 3.35.0's image-URL prefix
+    check (dist/cytoscape.esm.mjs, 1; in cytoscape.esm-*.js). Scan D of FR-UI-9 pins them at exactly 2 in the build,
+    1 per chunk, with each package's version. Blind spot: no scan finds a run-time join that reuses one of the 2
+    pinned bare strings (the count stays 2), or a prefix built without a quoted `data:` (for example
+    `'da' + 'ta:'`). Any other new `'data:' + type` join adds a bare string, and scan D's count fails. Its backstop is the
+    zero-violation oracle of FR-DIAGRAM-14 and INV-UI-4: a loaded data: URL is reported under the app CSP.
+  # Each row: one allowed literal (the fixed text before any run-time part), the package file that carries it and the
+  # count there, the installed version, the build chunk it lands in (named by Rollup after the source; the hash
+  # varies, so the test finds the chunk by its source map), the number of sites in the build, the CSP effect and the
+  # path evidence. Rows 1 and 2 are the in-force FR-UI-9 literals, unchanged.
+  literals:
+    - id: library-sort-mask
+      literal: "data:image/svg+xml,%3Csvg"
+      source: "@acme/ui dist/styles.css (1 distinct); release v0.1.0 (vendor/acme-ui-v0.1.0.tgz; the installed package.json says 0.0.0, so the row pins that version and the tarball's lockfile integrity)"
+      chunk: "the app stylesheet assets/index-*.css (initial)"
+      build_sites: 2
+      csp: "img-src blocks it (a CSS mask image)"
+      path: "In-force FR-UI-9: the library's table sort indicator, a component the app does not render; the minifier writes it twice (mask and -webkit-mask)."
+    - id: codemirror-highlight-tab
+      literal: "data:image/svg+xml,<svg"
+      source: "@codemirror/view 6.43.15 dist/index.js (1)"
+      chunk: "the lazy editor chunk (assets/editor-*.js), never initial"
+      build_sites: 1
+      csp: "img-src blocks it (a background image)"
+      path: "In-force FR-UI-9: `.cm-highlightTab`, set only by `highlightWhitespace()`, which the lab editor does not load (WEB-NOTEBOOK FR-NOTEBOOK-9)."
+    - id: mermaid-config-sanitizer
+      literal: "data:\""
+      source: "mermaid 11.17.2 dist/chunks/mermaid.core/chunk-DU6HZSFF.mjs (1, line 4948: the string `url(data:`, a scan A site closed by its quote)"
+      chunk: "lazy chunk-DU6HZSFF-*.js"
+      build_sites: 1
+      csp: "none: a string compare"
+      path: "mermaid's config sanitizer deletes any string option that `includes('url(data:')`. It loads nothing. Mermaid itself is reached only through @excalidraw/mermaid-to-excalidraw (next rows); no web/src module imports mermaid (the lesson view only skips the `mermaid reader-diagram` fence by its info string)."
+    - id: mermaid-to-excalidraw-graph-image
+      literal: "data:image/svg+xml;base64,"
+      source: "@excalidraw/mermaid-to-excalidraw 2.2.2 dist/parseMermaid.js (1, `convertSvgToGraphImage`)"
+      chunk: "lazy dist-*.js (mermaid.core with mermaid-to-excalidraw)"
+      build_sites: 1
+      csp: "img-src would block the image if it were drawn"
+      path: >-
+        `parseMermaid` falls back to a graphImage for any type other than flowchart, sequence, class, ER and state, or
+        when the type's parser throws. The package is imported only by Excalidraw's index.js in 2 places: the
+        text-to-diagram dialog (no TTD or Mermaid dialog and no more-tools trigger, FR-DIAGRAM-10) and the paste
+        handler's Mermaid branch, which runs after `if (await this.props.onPaste(...) === false) return` (Canvas.tsx
+        line 211 passes `onPaste={() => false}`; the window capture listener of FR-DIAGRAM-8 stops the paste before
+        that). Even then, a graphImage becomes an image element with a file, which FR-DIAGRAM-7 and -9 refuse
+        (`element_type_refused`, `files_refused`). Our code never calls `parseMermaid`, and the product accepts no
+        Mermaid input: lesson diagrams are diagram/v1 specs (FR-DIAGRAM-1).
+    - id: mermaid-sandbox-iframe
+      literal: "data:text/html;charset=UTF-8;base64,"
+      source: "mermaid 11.17.2 dist/mermaid.core.mjs (1, `putIntoIFrame`)"
+      chunk: "lazy dist-*.js"
+      build_sites: 1
+      csp: "frame-src 'none' blocks it"
+      path: "Used only when `securityLevel` is 'sandbox' (mermaid.core.mjs line 1358). mermaid-to-excalidraw's MERMAID_CONFIG sets none (mermaid's default is 'strict'), and the whole module is unreachable (row above)."
+    - id: excalidraw-subset-woff2
+      literal: "data:font/woff2;base64,"
+      source: "@excalidraw/excalidraw 0.18.1 dist/prod/chunk-EIO257PC.js (1, `toBase64`)"
+      chunk: "lazy chunk-EIO257PC-*.js"
+      build_sites: 1
+      csp: "default-src (no font-src) blocks it if a page loads it; the subsetter's WebAssembly is blocked first (no 'wasm-unsafe-eval'), and the package then falls back to the whole font, still as a data: URL"
+      path: >-
+        The chunk is imported only by subset-shared.chunk.js and subset-worker.chunk.js, which chunk-K2UTITRG.js
+        reaches only through `FontFace.getContent` ← `toCSS` ← `Fonts.fontFacesStylesGenerator` ←
+        `generateFontFaceDeclarations`. Its one caller is the SVG exporter's font inlining, guarded by
+        `skipInliningFonts`. Every SVG export entry point is off in the product: the export and save-as-image actions
+        and the export dialog (FR-DIAGRAM-10, Ctrl+Shift+E blocked by FR-DIAGRAM-11), "Copy to clipboard as SVG"
+        (patch row `context-menu-copy-svg`), the library (hidden, and its previews pass `skipInliningFonts: true`),
+        and web/src/diagram imports no export function (FR-DIAGRAM-15). The canvas loads its fonts as the emitted
+        files of FR-DIAGRAM-4, not through this chunk.
+    - id: excalidraw-subset-wasm-prefix
+      literal: "data:application/octet-stream;base64,"
+      source: "@excalidraw/excalidraw 0.18.1 dist/prod/chunk-EIO257PC.js (1)"
+      chunk: "lazy chunk-EIO257PC-*.js"
+      build_sites: 1
+      csp: "none: emscripten's `isDataURI` prefix compare"
+      path: "Same chunk and same unreachable path as the row above."
+    - id: pica-cib-region-probe
+      literal: "data:image/jpeg;base64,"
+      source: "pica 7.1.1 dist/pica.js (1, `cib_can_use_region`; the payload `/9j/4QBi…` is concatenated there and joined by the minifier)"
+      chunk: "lazy pica-*.js"
+      build_sites: 1
+      csp: >-
+        One of the 4 probe sites of pica and image-blob-reduce (this row and the next three). img-src blocks it;
+        `image.onerror` resolves false, and pica then does not crop with createImageBitmap (a slower path, same
+        result). If pica ever initialised, its MathLib with the `wasm` feature that Excalidraw requests would raise a
+        second violation (WebAssembly compile, no 'wasm-unsafe-eval') and then fall back to its JS resizer.
+      path: >-
+        A probe in `Pica.prototype.init`. pica is imported only by chunk-K2UTITRG.js's `resizeImageFile`, whose
+        callers in index.js are image insertion (`initializeImageElement`, `setImagePreviewCursor`) and the library's
+        publish preview. The image tool is off (`UIOptions.tools.image: false`, key `9` blocked by FR-DIAGRAM-11),
+        image paste and drop are stopped (FR-DIAGRAM-8), image elements are refused (FR-DIAGRAM-7, -9), and the
+        library is hidden (FR-DIAGRAM-10, patch row `context-menu-library`).
+    - id: pica-offscreen-worker-probe
+      literal: "data:text/javascript;base64,"
+      source: "pica 7.1.1 dist/pica.js (1, `worker_offscreen_canvas_support`)"
+      chunk: "lazy pica-*.js"
+      build_sites: 1
+      csp: "One of the 4 probe sites. default-src (no worker-src) blocks the worker; its `onerror` resolves false"
+      path: "Runs only when pica's features include 'ww'. Excalidraw builds pica with `features: ['js', 'wasm']`, and the module is unreachable (row above)."
+    - id: image-blob-reduce-cib-region-probe
+      literal: "data:image/jpeg;base64,"
+      source: "image-blob-reduce 3.0.1 dist/image-blob-reduce.esm.mjs (1, its bundled copy of pica's `cib_can_use_region`)"
+      chunk: "lazy image-blob-reduce.esm-*.js"
+      build_sites: 1
+      csp: "as pica's row"
+      path: "The bundled pica is built only when no `pica` option is given (`this.pica = options.pica || pica({})`). Excalidraw passes its own instance, and the module is reachable only through `resizeImageFile` (pica's row)."
+    - id: image-blob-reduce-offscreen-worker-probe
+      literal: "data:text/javascript;base64,"
+      source: "image-blob-reduce 3.0.1 dist/image-blob-reduce.esm.mjs (1)"
+      chunk: "lazy image-blob-reduce.esm-*.js"
+      build_sites: 1
+      csp: "as pica's worker row"
+      path: "As the two rows above."
+    - id: excalidraw-file-data-url
+      literal: "data:${"
+      source: >-
+        @excalidraw/excalidraw 0.18.1 dist/prod/chunk-K2UTITRG.js, whose sha256 FR-DIAGRAM-2 pins: 7 sites in the
+        unpatched file. One survives in the build, `NY=(e,t)=>`data:${t};base64,…``. Patch row `module-img-data`
+        rewrites 4 to emitted files. The 2 laser-cursor constants (`Ab`, `Kb`) lose their only use to row
+        `laser-cursor`, and tree shaking drops them.
+      chunk: "the Excalidraw chunk (assets/Canvas-*.js): lazy for the app, but every diagram page requests it, so FR-DIAGRAM-14's request oracle cannot cover this row"
+      build_sites: 1
+      csp: "img-src would block the result if it were drawn"
+      path: "Excalidraw's file data-URL builder, called only by `addMissingFiles` for SVG files of image elements. A scene with a non-empty `files` or an image element never reaches the canvas (FR-DIAGRAM-7, -9), and no image enters through insertion, paste or drop (rows above). Run-time evidence: FR-DIAGRAM-14's zero-violation oracle (an SVG file's data URL is drawn only as an image element, which img-src would report), and FR-DIAGRAM-7's `files_refused` and image-element refusal (`element_type_refused`)."
+  # Bare `data:` strings with no MIME type and no run-time type are scheme checks, not rows: see
+  # `bare_scheme_strings` (scan D pins them at 2).
+  proposed_revisions:
+    - id: FR-UI-9
+      text: >-
+        Build: Vite with `build.assetsInlineLimit: 0`, so fonts and images are emitted as files and never inlined as
+        `data:` URLs (the app CSP allows none); markdown, math, code highlighting and the lesson view are lazy chunks.
+        **Allowed data: literals.** A *site* is a position of `data:` in a `.css`, `.js` or `.html` file of the
+        build that is (A) after `url(` (optional whitespace and quote), (B) after a quote or backtick and followed by
+        a MIME type `type/subtype` of any type, or (C) after a backtick and followed by `${` (a run-time type). Every
+        site belongs to exactly one row of `DATA_URL_SITES` (data, web/src/app/data-urls.ts), which holds the 12 rows
+        of this revision's `literals`, each with its literal, package name, version, package file, number of sites in
+        that file and number of build sites. A site belongs to a row when the text from its `data:` starts with the
+        row's literal (whitespace removed, every quote or backtick read as `"`) and its file is the row's chunk: for
+        the library row, the app stylesheet; for every other row, a JS chunk whose source map lists the row's package
+        file. Pins, each failing the build check on its own: the installed version of each row's package; the row's
+        number of sites in its package file (the same scans and the same literal match);
+        the row's number of build sites (13 in all); no row without a site (a table that outgrew the build fails too);
+        no site outside the rows; no site of any row except the library's in an initial chunk. Scan (D), a bare
+        `data:` string (a quote, `data:`, the same quote), finds scheme compares, not URLs: exactly 2 in the build,
+        one in the chunk whose source map lists dompurify 3.5.1's dist/purify.es.mjs and one in the chunk that lists
+        cytoscape 3.35.0's dist/cytoscape.esm.mjs, each package at its pinned version. So any new literal, a
+        changed dependency version or a moved site fails until a reviewed spec change adds its row with its CSP effect
+        and path evidence. Every row's path is unreachable in the product (this revision's `literals` give the
+        evidence per row). WEB-DIAGRAM FR-DIAGRAM-14 checks this at run time in two ways. A diagram page never
+        requests a chunk that holds a site of rows 3 to 11. Row 12 sits in the Canvas chunk, which every diagram
+        page requests, so its check is the zero-violation oracle together with FR-DIAGRAM-7's refusals. A data: URL
+        joined at run time from its parts is found by no scan; the zero-violation oracles of FR-DIAGRAM-14 and
+        INV-UI-4 are its backstop. A change that makes one of these paths reachable must first remove
+        its literal (a WEB-DIAGRAM patch row, or an emitted file or blob: URL) or come with a reviewed CSP change.
+        [unit] web/src/app/build.test.ts over the shared production build.
+      tests_planned:
+        - "web/src/app/build.test.ts [unit] (replaces the FR-UI-9 case): every site of scans A, B and C in the build maps to exactly one DATA_URL_SITES row by literal and chunk (source map; the library row by the stylesheet), per-row site counts equal `build_sites` (2, 1 × 11; 13 in all), no row has 0 sites, no row other than the library's has a site in an initial chunk, each row's package version equals the installed package.json's, and the same scans find exactly the row's pinned number of its sites in its package file; scan D finds exactly 2 bare `data:` strings, one in the dompurify chunk and one in the cytoscape chunk (source maps), with both versions pinned"
+        - "web/src/app/build.test.ts [unit]: the scans' own oracle — a fixture text with one site of each scan kind, a whitespace-split `url( 'data:`, a bare scheme compare (`startsWith('data:')`, no site) and a `data:` inside an identifier (no site) yields exactly the expected positions; for scan D, the bare strings `'data:'`, `\"data:\"` and `` `data:` `` are found once each, and mixed quotes (`'data:\"`) are not found"
+        - "web/src/app/build.test.ts [unit]: tampers that must fail — the table with one row's `build_sites` raised by 1, a row removed, a row's version changed, a site injected into a copy of an initial chunk's text, a bare `data:` string injected (scan D counts 3, which fails)"
+  paired:
+    - "WEB-DIAGRAM `data_url_pairing` (proposed): FR-DIAGRAM-14's [browser] oracle gains a request check: on the harness build and on the app's lesson page, after the FR-DIAGRAM-8 to -11 interactions, no request names a build file that holds a site of DATA_URL_SITES rows 3 to 11 (read from web/src/app/data-urls.ts and the build's files, not from hashed names). Row 12 sits in the Canvas chunk, which every diagram page requests; its run-time evidence is FR-DIAGRAM-14's zero-violation oracle and FR-DIAGRAM-7's `files_refused` and image-element refusals."
+  review: "deep-reviewer (Opus) 2 rounds, round 2 approve. Round 1: changes; 1 blocking item (row 12 sits in the requested Canvas chunk: the request oracle is limited to rows 3 to 11, and row 12 gets its own evidence) and 7 non-blocking items, all applied (98b97546). Round 2: approve; its text fixes 5 to 8 are applied here (the scan D fixture and tamper, the passive row-12 wording, the WEB-DIAGRAM scenario sentence, the narrowed blind spot). Promoted 2026-12-08 with the Red tests."

@@ -28,7 +28,7 @@ describe('the manage slot’s lazy chunks in Russian (FR-UI-31)', () => {
     localStorage.setItem('reader-ai.locale', 'ru');
     const { AppRoot } = await load(() => import('../app/AppRoot'));
     await act(async () => {
-      render(<AppRoot initialPath="/" fetch={fakeServer().fetch} navigateAway={vi.fn()} />);
+      render(<AppRoot initialPath="/lessons" fetch={fakeServer().fetch} navigateAway={vi.fn()} />);
     });
     await screen.findByRole('heading', { level: 2, name: 'Fixture course' });
     await settle();

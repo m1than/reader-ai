@@ -14,7 +14,7 @@ const NAMES = [
   'Александра Константиновна Ивановская', // 36 characters
 ];
 const WIDTHS = [390, 641, 768, 1024, 1199, 1200, 1280];
-const PAGES = ['/', '/lessons/w01', '/no-such-page', '/import'];
+const PAGES = ['/', '/lessons', '/lessons/w01', '/no-such-page', '/import'];
 // FR-UI-34 (2026-12-04): a fifth owner entry, "Concepts" (WEB-KB).
 const ENTRIES = ['Lessons', 'Import', 'Sign-ups 1 waiting', 'Observability', 'Concepts', 'Knowledge'];
 

@@ -7,6 +7,7 @@ import { Dialog } from '@acme/ui/dialog';
 import { Menu } from '@acme/ui/menu';
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -23,6 +24,17 @@ import { Output, type NbOutput } from '../render/outputs';
 import { textLang, useT } from '../ui/i18n';
 import { AskIcon, CopyIcon, MoreIcon, PlayIcon, WarningIcon } from '../ui/icons';
 import en from './messages.en';
+import { AnswerItem, type GradedItem } from './answer-controls';
+import { DiagramSlot, diagramLang, graphOutcome, sourceWithoutDiagramFences, specOf, type SlotCell } from './diagram-slot';
+import { RecallCard } from './RecallCard';
+import { LessonSessionContext, type LessonSessionState } from './session-context';
+import type { RevisionItem, SessionBody } from '../session/api';
+import { useFocusOn } from '../session/focus';
+import { gradedOf } from '../session/cells';
+import { buildEvent, type LearnerEvent, type PostReply } from '../session/events';
+import { GraphAnswer, type GraphItem } from '../diagram/GraphAnswer';
+import type { Outcome } from '../diagram/diff';
+import type { Pair } from '../diagram/spec';
 import { collectCitations, lessonTitles, type Reference, type Titles } from './citations';
 import { cellLabels, contentsEntries, isUnansweredOpen, type ContentsCell } from './contents';
 import type { EditorHandle, EditorOptions } from './editor';
@@ -103,6 +115,8 @@ export const focusHashTarget = (e: MouseEvent<HTMLAnchorElement>) => {
 const GUARDED_ROLES = new Set(['dialog', 'menu', 'alertdialog']);
 const guarded = (node: EventTarget): boolean => {
   if (!(node instanceof Element)) return false;
+  // A WEB-DIAGRAM canvas has focus: its keys are the diagram's (FR-NOTEBOOK-11 (b), CANVAS_ATTR).
+  if (node.hasAttribute('data-diagram-canvas')) return true;
   const tag = node.tagName.toLowerCase();
   if (tag === 'textarea' || tag === 'input' || tag === 'select') return true;
   if ((node as HTMLElement).isContentEditable) return true;
@@ -178,8 +192,19 @@ function LabBlock({ cell, id, label, run, controller, resetting, loadEditor, con
   const area = useRef<HTMLTextAreaElement>(null);
   const hadFocus = useRef(false);
   const handle = useRef<EditorHandle | null>(null);
-  const latest = useRef({ resetting, run: (src: string) => controller.run(id, src) });
-  latest.current = { resetting, run: (src: string) => controller.run(id, src) };
+  // WEB-NOTEBOOK FR-NOTEBOOK-16: a Run in a lesson session posts lab_run beside the execute request, which never waits for it.
+  const lessonSession = useContext(LessonSessionContext);
+  const runCell = (src: string) => {
+    controller.run(id, src);
+    const open = lessonSession.session;
+    if (open !== null) {
+      void lessonSession.postEvent(buildEvent('lab_run', { session_id: open.session_id, cell_id: id })).catch(() => undefined);
+      // FR-SESSION-5: the lab run is the learner's last lab on the course (the resume pointer).
+      lessonSession.onLabRun?.(id);
+    }
+  };
+  const latest = useRef({ resetting, run: runCell });
+  latest.current = { resetting, run: runCell };
   const { state: copyState, copy } = useCopy();
   const codeLabel = t('lab.code', { label });
   const hint = t('editor.hint');
@@ -231,7 +256,7 @@ function LabBlock({ cell, id, label, run, controller, resetting, loadEditor, con
       el.setSelectionRange(s + 4, s + 4);
     } else if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
-      if (!resetting) controller.run(id, e.currentTarget.value);
+      if (!resetting) runCell(e.currentTarget.value);
     }
   };
   const revert = () => {
@@ -264,7 +289,7 @@ function LabBlock({ cell, id, label, run, controller, resetting, loadEditor, con
               {t('lab.interrupt')}
             </Button>
           )}
-          <Button size="sm" disabled={resetting} title={t('lab.run_title')} onClick={() => controller.run(id, code)}>
+          <Button size="sm" disabled={resetting} title={t('lab.run_title')} onClick={() => runCell(code)}>
             <PlayIcon />
             {t('lab.run')}
           </Button>
@@ -310,15 +335,99 @@ const questionText = (q: unknown): string | null => {
   return null;
 };
 
-/** FR-NOTEBOOK-10: diagnostic questions as a list, unless the source already holds every one. */
-function Questions({ r, source, lang }: { r: Record<string, unknown>; source: string; lang: string }) {
-  const qs = (Array.isArray(r.questions) ? r.questions : []).map(questionText).filter((q): q is string => !!q);
-  if (qs.length === 0 || qs.every((q) => source.includes(q))) return null;
+/** WEB-NOTEBOOK FR-NOTEBOOK-14: the answer control of each graded item of a check cell, in a lesson session. */
+/** A check cell's items in the lesson session (FR-NOTEBOOK-14, FR-NOTEBOOK-17): graded items through AnswerItem, a graph
+ * item through GraphAnswer, whose submit posts the pairs and resolves with the server's outcome. */
+function CheckControls({
+  cellId,
+  items,
+  session,
+  diagrams,
+  lang,
+}: {
+  cellId: string;
+  items: RevisionItem[];
+  session: LessonSessionState;
+  diagrams: readonly unknown[];
+  lang: string;
+}) {
+  const open = session.session;
+  if (open === null) return null;
+  return (
+    <>
+      {items.map((raw, i) => {
+        const serveId = serveIdOf(open, cellId, raw.item_id ?? raw.id ?? '');
+        if (raw.answer?.type === 'graph') {
+          const graph: GraphItem = {
+            cell_id: cellId,
+            item_id: raw.item_id ?? raw.id ?? '',
+            answer: { type: 'graph', diagram: raw.answer.diagram as string, rel: raw.answer.rel as GraphItem['answer']['rel'] },
+          };
+          const submit = async (pairs: Pair[]): Promise<Outcome> => {
+            const reply = await session.postEvent(
+              buildEvent('answer', { session_id: open.session_id, cell_id: cellId, item_id: graph.item_id, response: pairs, serve_id: serveId }),
+            );
+            if (reply.status !== 'inserted' && reply.status !== 'duplicate') throw new Error(reply.status);
+            return graphOutcome((reply.outcome ?? 'skipped') as 'correct' | 'wrong' | 'skipped');
+          };
+          return (
+            <GraphAnswer
+              key={`${cellId}-${i}`}
+              item={graph}
+              spec={specOf(diagrams, graph.answer.diagram)}
+              lang={diagramLang(lang)}
+              submit={submit}
+            />
+          );
+        }
+        const item = gradedOf(raw);
+        return item === null ? null : (
+          <AnswerItem
+            key={`${cellId}-${i}`}
+            revision={open.revision_sha256 ?? ''}
+            cellId={cellId}
+            serveId={serveId}
+            session={open}
+            item={item}
+            postEvent={session.postEvent}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** FR-NOTEBOOK-10 (session revision): a question with `concepts` and `answer` is graded; in a lesson session its entry is
+ * the answer control (FR-NOTEBOOK-14), elsewhere the question text. The list shows unless the source holds every question
+ * and no question is graded in this session. */
+function Questions({ r, source, lang, cellId, session }: { r: Record<string, unknown>; source: string; lang: string; cellId: string; session: LessonSessionState }) {
+  const open = session.session;
+  const questions = (Array.isArray(r.questions) ? r.questions : [])
+    .map((q) => ({ raw: q, text: questionText(q) }))
+    .filter((q): q is { raw: unknown; text: string } => !!q.text);
+  // A graded question is one with its concepts and its answer (the schema's dependentRequired pair).
+  const questionItem = (raw: unknown): GradedItem | null => {
+    if (raw === null || typeof raw !== 'object') return null;
+    const q = raw as { concepts?: unknown; answer?: unknown };
+    return q.concepts === undefined || !q.answer ? null : gradedOf(raw as RevisionItem);
+  };
+  const graded = open === null ? [] : questions.map((q) => questionItem(q.raw));
+  if (questions.length === 0) return null;
+  if (questions.every((q) => source.includes(q.text)) && !graded.some((g) => g !== null)) return null;
   return (
     <ol className="questions" lang={lang}>
-      {qs.map((q, i) => (
-        <li key={i}>{q}</li>
-      ))}
+      {questions.map((q, i) => {
+        const item = graded[i];
+        return (
+          <li key={i}>
+            {open !== null && item ? (
+              <AnswerItem revision={open.revision_sha256 ?? ''} cellId={cellId} session={open} item={item} postEvent={session.postEvent} />
+            ) : (
+              q.text
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -378,13 +487,25 @@ interface CellProps {
   contentLang: string;
   /** WEB-MANAGE FR-MANAGE-9: the bookmark toggle in the cell's toolbar. */
   toolbarExtra?: ReactNode;
+  /** The notebook's `metadata.reader.diagrams` (WEB-NOTEBOOK FR-NOTEBOOK-17): the specs a cell's diagram id names. */
+  diagrams: readonly unknown[];
+  /** A recall card in a deck: the deck's "Show all" disclosure (FR-NOTEBOOK-10), which a session's card follows too. */
+  recallOpen?: boolean | undefined;
 }
 
-function CellView({ cell, id, label, titles, run, controller, resetting, loadEditor, active, onAsk, className, children, contentLang, toolbarExtra }: CellProps) {
+/** The open body's served row for a check item of this lesson (WEB-SESSION FR-SESSION-18): its serve id goes on the answer. */
+const serveIdOf = (open: SessionBody, cellId: string, itemId: string): string | undefined =>
+  open.served.find((s) => s.lesson_id === open.lesson_id && s.cell_id === cellId && s.item_id === itemId)?.serve_id;
+
+function CellView({ cell, id, label, titles, run, controller, resetting, loadEditor, active, onAsk, className, children, contentLang, toolbarExtra, diagrams, recallOpen }: CellProps) {
   const t = useT('notebook', en);
+  const lessonSession = useContext(LessonSessionContext);
   const r = reader(cell);
   const kind = kindOf(cell);
   const source = text(cell.source);
+  // FR-NOTEBOOK-1 (b): the mermaid reader-diagram fence is not rendered here when the slot renders the diagram.
+  const diagramId = typeof r.diagram === 'string' ? r.diagram : undefined;
+  const shownSource = (kind === 'explain' || kind === 'tradeoff') && diagramId !== undefined ? sourceWithoutDiagramFences(source) : source;
   const kindLabel = kind && QUIET_KINDS.has(kind) ? t.enum('kind', kind) : undefined;
   const refs = kind && ['explain', 'changed', 'erratum', 'route'].includes(kind) ? collectCitations(r, titles, t) : [];
   const finding = r.finding && typeof r.finding === 'object' ? (r.finding as Record<string, unknown>) : {};
@@ -428,17 +549,50 @@ function CellView({ cell, id, label, titles, run, controller, resetting, loadEdi
       </div>
     );
   } else if (kind === 'recall') {
-    body = children;
+    body =
+      lessonSession.session !== null ? (
+        <RecallCard
+          card={{ cell_id: id, kind: 'recall', front: String(r.front ?? ''), back: String(r.back ?? '') }}
+          session={lessonSession.session}
+          postEvent={lessonSession.postEvent}
+          open={recallOpen}
+          lang={contentLang}
+        />
+      ) : (
+        children
+      );
   } else if (kind === 'notes' && !nonEmpty(source)) {
     body = <p className="muted">{t('notes.unsaved')}</p>;
   } else {
     body = (
       <>
-        <Markdown source={source} lang={contentLang} />
-        {kind === 'diagnostic' && <Questions r={r} source={source} lang={contentLang} />}
+        <Markdown source={shownSource} lang={contentLang} />
+        {kind === 'diagnostic' && <Questions r={r} source={source} lang={contentLang} cellId={id} session={lessonSession} />}
+        {kind === 'check' && lessonSession.session !== null ? (
+          <CheckControls
+            cellId={id}
+            items={Array.isArray(r.items) ? (r.items as RevisionItem[]) : []}
+            session={lessonSession}
+            diagrams={diagrams}
+            lang={contentLang}
+          />
+        ) : null}
       </>
     );
   }
+  // WEB-NOTEBOOK FR-NOTEBOOK-17: the diagram slot after an explain or tradeoff cell that names a diagram; its role and
+  // events come from the lesson session (none outside one).
+  const slot = (
+    <DiagramSlot
+      cellId={id}
+      cell={{ kind: kind ?? '', diagram: diagramId }}
+      specs={diagrams}
+      lang={diagramLang(contentLang)}
+      roles={lessonSession.session?.diagram_roles ?? null}
+      sessionId={lessonSession.session?.session_id ?? null}
+      post={lessonSession.postEvent}
+    />
+  );
   return (
     <article className={className ?? 'cell'} data-cell-id={id} data-kind={kind} id={`cell-${id}`} tabIndex={-1}>
       {kind !== 'lab' ? (
@@ -446,6 +600,7 @@ function CellView({ cell, id, label, titles, run, controller, resetting, loadEdi
       ) : null}
       {kindLabel && <p className="cell-kind">{kindLabel}</p>}
       {body}
+      {kind === 'explain' || kind === 'tradeoff' ? slot : null}
       {kind === 'erratum' && typeof r.correction === 'string' && (
         <p className="correction">
           {t('erratum.correction')} <span lang={contentLang}>{r.correction}</span>
@@ -463,7 +618,7 @@ function RecallDeck({
   contentLang,
 }: {
   cells: Array<{ cell: NbCell; id: string }>;
-  render: (c: { cell: NbCell; id: string }, card: ReactNode) => ReactNode;
+  render: (c: { cell: NbCell; id: string }, card: ReactNode, shown: boolean) => ReactNode;
   contentLang: string;
 }) {
   const t = useT('notebook', en);
@@ -515,7 +670,7 @@ function RecallDeck({
               )}
             </>
           );
-          return render(c, card);
+          return render(c, card, open.has(c.id));
         })}
       </div>
     </section>
@@ -589,6 +744,19 @@ export function LessonView({
   const [focused, setFocused] = useState<string | null>(null);
   const [contentsOpen, setContentsOpen] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
+  // WEB-NOTEBOOK FR-NOTEBOOK-16 and WEB-SESSION FR-SESSION-5: each lab that Run all starts is a lab run of the session.
+  const runSession = useContext(LessonSessionContext);
+  const runAllLabs = (labs: { id: string; code: string }[]) => {
+    controller.runAll(labs);
+    const open = runSession.session;
+    if (open === null) return;
+    for (const lab of labs) void runSession.postEvent(buildEvent('lab_run', { session_id: open.session_id, cell_id: lab.id })).catch(() => undefined);
+    const last = labs.at(-1);
+    if (last !== undefined) runSession.onLabRun?.(last.id);
+  };
+  // WEB-SESSION FR-SESSION-11: focus mode keeps the tutor panel on screen.
+  const focusOn = useFocusOn();
+  const panelOpen = tutorOpen || focusOn;
   const opener = useRef<HTMLElement | null>(null);
   const askButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -609,6 +777,10 @@ export function LessonView({
   const titles = useMemo(() => lessonTitles(notebook.cells), [notebook]);
   const lang = useMemo(() => lessonLang(notebook), [notebook]);
   const blocks = useMemo(() => blocksOf(notebook.cells), [notebook]);
+  const diagrams = useMemo<readonly unknown[]>(() => {
+    const d = notebook.metadata?.reader && typeof notebook.metadata.reader === 'object' ? (notebook.metadata.reader as { diagrams?: unknown }).diagrams : undefined;
+    return Array.isArray(d) ? d : [];
+  }, [notebook]);
   const entries = contentsEntries(contentsCells, labels, aside !== undefined, t);
   // WEB-UI FR-UI-32: an entry named by a cell's heading is lesson text; the others (labs, decks, tutor) are chrome.
   const headingEntry = (href: string, label: string): boolean => {
@@ -674,7 +846,7 @@ export function LessonView({
     return () => document.removeEventListener('keydown', onKey);
   }, [aside, tutorOpen, openTutor, closeTutor]);
 
-  const renderCell = (cell: NbCell, id: string, extra: { className?: string; children?: ReactNode } = {}) => (
+  const renderCell = (cell: NbCell, id: string, extra: { className?: string; children?: ReactNode; recallOpen?: boolean } = {}) => (
     <CellView
       key={id}
       cell={cell}
@@ -689,6 +861,7 @@ export function LessonView({
       onAsk={aside ? askAbout : undefined}
       contentLang={lang}
       toolbarExtra={extras?.cell?.(id)}
+      diagrams={diagrams}
       {...extra}
     />
   );
@@ -734,7 +907,7 @@ export function LessonView({
                 variant="ghost"
                 color="neutral"
                 disabled={state.resetting}
-                onClick={() => controller.runAll(labs.map(({ c, id }) => ({ id, code: text(c.source) })))}
+                onClick={() => runAllLabs(labs.map(({ c, id }) => ({ id, code: text(c.source) })))}
               >
                 <PlayIcon />
                 {t('toolbar.run_all')}
@@ -809,7 +982,7 @@ export function LessonView({
               key={`deck-${b.cells[0]!.id}`}
               cells={b.cells}
               contentLang={lang}
-              render={({ cell, id }, card) => renderCell(cell, id, { className: 'cell recall-card', children: card })}
+              render={({ cell, id }, card, shown) => renderCell(cell, id, { className: 'cell recall-card', children: card, recallOpen: shown })}
             />
           ) : (
             renderCell(b.cell, b.id)
@@ -818,9 +991,10 @@ export function LessonView({
       </div>
       {extras?.after?.(labels)}
       {aside && (
-        <div className="lesson-aside" data-open={tutorOpen}>
-          {aside(focused, focused ? (labels.get(focused) ?? null) : null, { open: tutorOpen, close: closeTutor })}
-        </div>
+        // A complementary landmark for the tutor panel (WEB-SESSION FR-SESSION-11 keeps it in focus mode).
+        <aside className="lesson-aside" data-open={panelOpen} aria-label={t('contents.tutor')}>
+          {aside(focused, focused ? (labels.get(focused) ?? null) : null, { open: panelOpen, close: closeTutor })}
+        </aside>
       )}
       <Dialog.Root open={confirm} onOpenChange={setConfirm}>
         <Dialog.Portal>
@@ -861,6 +1035,10 @@ export function LessonView({
                 <kbd>?</kbd>
               </dt>
               <dd>{t('shortcuts.list')}</dd>
+              <dt>
+                <kbd>f</kbd>
+              </dt>
+              <dd>{t('shortcuts.focus')}</dd>
               <dt>
                 <kbd>Shift+Enter</kbd>
               </dt>

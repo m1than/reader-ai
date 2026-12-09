@@ -29,7 +29,7 @@ test('a stored ru sets html lang before first paint and the English "Lessons" h1
     };
     new MutationObserver(check).observe(document, { subtree: true, childList: true, characterData: true });
   });
-  await page.goto('/');
+  await page.goto('/lessons');
   await expect(page.locator('#content h1')).toHaveText(RU_LESSONS);
   const seen = await page.evaluate(() => {
     const w = window as unknown as { __firstLang?: string; __sawEnglish?: boolean };
@@ -43,7 +43,7 @@ test('a stored ru sets html lang before first paint and the English "Lessons" h1
 test('an aborted ru catalogue renders English with html lang=en, keeps the choice, and the next load is Russian', async ({ page }) => {
   await seed(page, 'ru');
   await page.route(/messages\.ru[^/]*\.js(\?.*)?$/, (route) => route.abort());
-  await page.goto('/');
+  await page.goto('/lessons');
   await expect(page.locator('#content h1')).toHaveText('Lessons');
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
   expect(await page.evaluate(() => localStorage.getItem('reader-ai.locale'))).toBe('ru');

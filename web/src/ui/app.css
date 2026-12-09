@@ -164,6 +164,11 @@ a.chip {
   margin: 0 auto 0 0;
 }
 
+/* WEB-SESSION FR-SESSION-11: focus mode hides the header's navigation by the hidden attribute. */
+.main-nav[hidden] {
+  display: none;
+}
+
 .nav-link {
   display: inline-flex;
   align-items: center;
@@ -1308,6 +1313,12 @@ pre[data-code='plain'] {
 
 .tutor[hidden] {
   display: none;
+}
+
+/* The open panel is fixed to the viewport, so its wrapper (the lesson's complementary landmark) keeps a one-pixel box. */
+.lesson-aside[data-open='true'] {
+  min-width: 1px;
+  min-height: 1px;
 }
 
 .tutor-head {

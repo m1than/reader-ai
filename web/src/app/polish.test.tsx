@@ -25,7 +25,7 @@ const group = () => document.querySelector('#content #course-c-fixture') as HTML
 describe('lesson rows (FR-UI-6, amended)', () => {
   it('shows ordinal, title, status and date as separate elements of one row', async () => {
     // A learner: the owner's rows carry FR-UI-15's control through the compile slot (merge with V/compile-ui).
-    await mount('/', (url) => (url === '/api/me' ? json(200, { ...me, role: 'learner' }) : json(200, list())));
+    await mount('/lessons', (url) => (url === '/api/me' ? json(200, { ...me, role: 'learner' }) : json(200, list())));
     // Design pass: titles also appear in the sidebar and the Continue block; look inside the course group.
     await waitFor(() => expect(group()).toBeTruthy());
     const row = within(group()).getByText('Fixture lesson W02: not compiled yet').closest('li') as HTMLElement;
@@ -52,7 +52,7 @@ const shellTarget = () => {
 
 describe('skip link, one main and shell loading (FR-UI-11)', () => {
   it('on the lesson list', async () => {
-    await mount('/', (url) => (url === '/api/me' ? json(200, me) : json(200, list())));
+    await mount('/lessons', (url) => (url === '/api/me' ? json(200, me) : json(200, list())));
     await waitFor(() => expect(group()).toBeTruthy());
     shellTarget();
   });
@@ -79,27 +79,27 @@ describe('skip link, one main and shell loading (FR-UI-11)', () => {
   });
 
   it('shows a status and a skeleton, not a bare line and no aria-busy, while /api/me loads', async () => {
-    await mount('/', () => new Promise<Response>(() => undefined));
+    await mount('/lessons', () => new Promise<Response>(() => undefined));
     expect(screen.getByRole('status').textContent).toBe('Loading');
     expect(document.querySelector('[aria-busy]')).toBeNull();
     expect(screen.queryByText('Loading…')).toBeNull();
   });
 
   it('the lesson list loads with the same status pattern', async () => {
-    await mount('/', (url) => (url === '/api/me' ? json(200, me) : new Promise<Response>(() => undefined)));
+    await mount('/lessons', (url) => (url === '/api/me' ? json(200, me) : new Promise<Response>(() => undefined)));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Loading the lessons'));
     expect(document.querySelector('[aria-busy]')).toBeNull();
   });
 
   it('following the skip link focuses main#content', async () => {
-    await mount('/', (url) => (url === '/api/me' ? json(200, me) : json(200, list())));
+    await mount('/lessons', (url) => (url === '/api/me' ? json(200, me) : json(200, list())));
     await waitFor(() => expect(group()).toBeTruthy());
     fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }));
     await waitFor(() => expect(document.activeElement).toBe(document.getElementById('content')));
   });
 
   it('marks the unbulleted lesson list as a list', async () => {
-    await mount('/', (url) => (url === '/api/me' ? json(200, me) : json(200, list())));
+    await mount('/lessons', (url) => (url === '/api/me' ? json(200, me) : json(200, list())));
     await waitFor(() => expect(group()).toBeTruthy());
     for (const ul of document.querySelectorAll('.lesson-list ul')) expect(ul.getAttribute('role')).toBe('list');
   });

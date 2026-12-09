@@ -126,7 +126,7 @@ export function Header({
         <MenuIcon />
         <span className="courses-label">{t('header.courses')}</span>
       </button>
-      <Link className="brand" to="/">
+      <Link className="brand" to="/" activeOptions={{ exact: true }}>
         <MarkIcon className="brand-mark" />
         <span className="brand-text">reader-ai</span>
       </Link>

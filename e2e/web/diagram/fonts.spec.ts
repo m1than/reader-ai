@@ -2,8 +2,8 @@
 // Fonts and patch assets on a non-SPA path, in the harness build and in the built Storybook: every font and patch
 // asset request is same-origin, 200 and of its type, under the build's base + assets/; no FontFace in error; no
 // request to another origin for English, Russian and symbol labels, nor for CJK and an emoji typed by the learner; a
-// missing asset answers 404, never HTML. The manifests: Storybook's and the harness's list the 9 rows, the app's says
-// `used: false` (ADR-0047 Rework row 6 flips it).
+// missing asset answers 404, never HTML. The manifests: Storybook's, the harness's and the app's list the 9 rows (the
+// app's said `used: false` before ADR-0047 Rework row 6 mounted DiagramView; it is flipped, WEB-DIAGRAM green note).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -12,15 +12,14 @@ import { ORIGIN, box, openCase, ready } from './lib';
 const web = join(__dirname, '..', '..', '..', 'web');
 const manifest = (dir: string) => JSON.parse(readFileSync(join(web, dir, '.vite/excalidraw-patch.json'), 'utf8')) as { used: boolean; rows: unknown[]; fonts: string[]; files: Record<string, string> };
 
-test('the manifests: Storybook and the harness patched with the 9 rows, the app unused until row 6', () => {
-  for (const dir of ['storybook-static', 'patch/harness/dist']) {
+test('the manifests: Storybook, the harness and the app (DiagramView is mounted, row 6) patched with the 9 rows', () => {
+  for (const dir of ['storybook-static', 'patch/harness/dist', 'dist']) {
     const m = manifest(dir);
     expect(m.used, dir).toBe(true);
     expect(m.rows, dir).toHaveLength(9);
     expect(m.fonts, dir).toHaveLength(7);
     expect(Object.keys(m.files).sort(), dir).toEqual(['dist/prod/chunk-K2UTITRG.js', 'dist/prod/index.css', 'dist/prod/index.js']);
   }
-  expect(manifest('dist')).toMatchObject({ used: false, rows: [], fonts: [] });
 });
 
 const fontFaces = (page: import('@playwright/test').Page) =>

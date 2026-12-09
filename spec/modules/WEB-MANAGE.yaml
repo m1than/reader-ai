@@ -486,6 +486,25 @@ vectors:
 # goal.test.tsx's learner case waits for the lesson title with findAllByText (the sidebar shows it too); no oracle
 # changed.
 
+# Paired change (2026-12-08, V/web-session, task B1; WEB-UI `session_revision`, reviewed with WEB-SESSION in
+# deep-reviewer (Opus) rounds 1 and 2). Promoted 2026-12-08 with its Red tests (H2): WEB-UI's revision is in force.
+session_pairing:
+  status: promoted
+  promoted_at: 2026-12-08
+  change: >-
+    WEB-UI moves the lesson list from `/` to `/lessons` (`/` becomes WEB-SESSION's home). No requirement of this spec
+    changes: its course headers, rows, list footer and the `/#course-<id>` links of FR-MANAGE-5 keep working (WEB-UI
+    forwards `/#course-<id>` to `/lessons#course-<id>`). Tests that change with it (H2), path only, oracles
+    unchanged: web/src/manage/course.test.tsx line 12 (the `mount` helper's default `path = '/'`) and line 136 (a
+    direct `<AppRoot initialPath="/">` render); web/src/manage/lesson.test.tsx line 19 (the helper's default);
+    web/src/manage/goal.test.tsx line 16 and web/src/manage/slot.test.tsx line 31 (direct AppRoot renders at `/`);
+    e2e/web/manage/manage.spec.ts lines 51, 90 and 226 (`page.goto('/')`); each `/` becomes `/lessons`.
+    web/src/manage/settings.test.tsx line 50 also renders AppRoot at `/` but only opens the account menu, which the
+    home keeps: unchanged. Round 3 (deep-reviewer, Opus): the list above is complete by a grep of web/src and e2e.
+
+green_notes:
+  - "Green note 2026-12-08 (B1 group 6, harness; no oracle weakened): a lesson view now opens its lesson session (WEB-SESSION FR-SESSION-2: POST /api/learner/sessions, and the end on leaving). The fake server's `writes()` helper (web/src/manage/testkit.ts) lists every non-GET request, so the session's own traffic appeared in the manage write logs of notes.test.tsx. The helper now leaves out only the /api/learner/sessions paths (the open and the end); learner events (/api/learner/events) stay in the log, as the first version of this note did not say (code review round 1, finding 10). Every manage write is still listed and compared as before."
+  - "Green note 2026-12-08 (code review round 3, finding 3; no oracle weakened): e2e/web/manage/manage.spec.ts's `writes()` recorded every non-GET /api/ request, so the lesson session's open (POST /api/learner/sessions, WEB-SESSION FR-SESSION-2) made the case that opens /lessons/w01 count 2 writes instead of 1. It now leaves out only the /api/learner/sessions paths, as the unit testkit's helper does; every manage write is still recorded and compared as before."
 owner_notes:
   - "Marking a lesson done or not done is your own progress, not a management action, so it does not appear in Settings → Data → Activity (SRV-EVENTS FR-EVENTS-30: progress is not audited)."
 

@@ -22,7 +22,21 @@ import { SearchOffIcon, WarningIcon } from '../ui/icons';
 import { StateBlock } from '../ui/StateBlock';
 import { browserSocketFactory, createKernelController } from './kernel';
 import { LessonView, type Notebook, type PanelState } from './LessonView';
+import { LessonSessionContext } from './session-context';
 import en from './messages.en';
+import { ServedChecks, checksOf } from '../session/checks';
+import { CloseSession } from '../session/Close';
+import { createLessonSessions, statused } from '../session/session';
+import * as sapi from '../session/api';
+import type { SessionBody } from '../session/api';
+import { type LearnerEvent, type PostReply } from '../session/events';
+import { leaveAfterFlush, useRestored } from '../session/leave';
+import { flushPosts, poster } from '../session/post';
+import { useSessionTransport } from '../session/course';
+import { FocusMode, readFocus } from '../session/focus';
+import { writePointer } from '../session/resume';
+
+const endLessonSession = statused(sapi.endSession);
 
 /** FR-NOTEBOOK-11: Lessons › course › lesson (current page). Titles get lang from their own text (WEB-UI FR-UI-32). */
 function Crumbs({ lesson }: { lesson: LessonSummary }) {
@@ -31,7 +45,7 @@ function Crumbs({ lesson }: { lesson: LessonSummary }) {
     <Breadcrumbs.Root aria-label={t('crumbs.label')} className="crumbs">
       <Breadcrumbs.List>
         <Breadcrumbs.Item>
-          <Breadcrumbs.Link render={<Link to="/" />}>{t('crumbs.lessons')}</Breadcrumbs.Link>
+          <Breadcrumbs.Link render={<Link to="/lessons" />}>{t('crumbs.lessons')}</Breadcrumbs.Link>
         </Breadcrumbs.Item>
         <Breadcrumbs.Item>
           <Breadcrumbs.Link render={<Link to="/" hash={`course-${lesson.course_id}`} lang={textLang(lesson.course_title)} />}>
@@ -82,7 +96,7 @@ const Failed = ({ error, retry }: { error: unknown; retry: () => void }) => {
                 {t('page.retry')}
               </Button>
             )}
-            <Link to="/" className="state-link">
+            <Link to="/lessons" className="state-link">
               {t('page.back')}
             </Link>
           </>
@@ -149,7 +163,22 @@ function NotPublished({ lesson }: { lesson: LessonSummary }) {
   );
 }
 
-function Lesson({ lessonId, lesson, notebook, revision }: { lessonId: string; lesson: LessonSummary; notebook: Notebook; revision: string }) {
+function Lesson({
+  lessonId,
+  lesson,
+  notebook,
+  revision,
+  latest,
+  session,
+}: {
+  lessonId: string;
+  lesson: LessonSummary;
+  notebook: Notebook;
+  revision: string;
+  latest: string;
+  session: SessionBody | null;
+}) {
+  const t = useT('notebook', en);
   const { api, notify, navigateAway, tutor: givenTutor, http, compileSlot, manageSlot } = useServices();
   // NFR-UI-1: the tutor client is built in this lazy chunk from the shell's fetch and 401 hook.
   const tutor = useMemo(() => givenTutor ?? (http ? createTutorApi(http) : undefined), [givenTutor, http]);
@@ -171,6 +200,27 @@ function Lesson({ lessonId, lesson, notebook, revision }: { lessonId: string; le
     [lessonId, api, notify, navigateAway],
   );
   useEffect(() => () => controller.dispose(), [controller]);
+  // WEB-SESSION FR-SESSION-5: a lab run in the session writes the resume pointer (browser storage, ids only).
+  const me = useQuery(queries(api).me());
+  const labRunPointer = (cellId: string) => {
+    const owner = me.data?.id;
+    if (owner !== undefined) writePointer(owner, { course_id: lesson.course_id, lesson_id: lessonId, cell_id: cellId });
+  };
+  // FR-SESSION-10: what Close counts, read from this view's own post results (answers on attempt 1, cells with a study
+  // action) and the served checks it answered.
+  const [answers, setAnswers] = useState(0);
+  const [studied, setStudied] = useState<ReadonlySet<string>>(new Set());
+  const [answeredChecks, setAnsweredChecks] = useState<readonly string[]>([]);
+  const plan = useQuery({ queryKey: ['session', 'plan', lesson.course_id], queryFn: () => sapi.getHabitPlan(lesson.course_id) });
+  const countingPost = async (event: LearnerEvent): Promise<PostReply> => {
+    const reply: PostReply = await poster.post(event);
+    const cellId = typeof event.cell_id === 'string' ? event.cell_id : null;
+    if (event.kind === 'answer' && (reply.outcome === 'correct' || reply.outcome === 'wrong') && reply.attempt === 1) setAnswers((n) => n + 1);
+    if (cellId !== null && (event.kind === 'answer' || event.kind === 'lab_run') && (reply.status === 'inserted' || reply.status === 'duplicate')) {
+      setStudied((s) => new Set([...s, cellId]));
+    }
+    return reply;
+  };
   // SRV-TUTOR FR-TUTOR-11: the side panel, bound to the revision on screen and the focused cell.
   const aside = tutor
     ? (cellId: string | null, cellLabel: string | null, panel: PanelState) => (
@@ -178,20 +228,56 @@ function Lesson({ lessonId, lesson, notebook, revision }: { lessonId: string; le
       )
     : undefined;
   return (
-    <div className="page lesson-page">
-      {/* FR-NOTEBOOK-12: the owner's compile state above a published draft whose run is open (the slot's Status
+    <LessonSessionContext.Provider value={{ session, postEvent: countingPost, onLabRun: labRunPointer }}>
+      <FocusMode focused={readFocus()}>
+        <div className="page lesson-page">
+          {/* FR-NOTEBOOK-12: the owner's compile state above a published draft whose run is open (the slot's Status
           renders nothing otherwise, and app.css hides the empty line). */}
-      {Status ? (
-        <div className="compile-line">
-          <Status lesson={lesson} place="page" />
+          {Status ? (
+            <div className="compile-line">
+              <Status lesson={lesson} place="page" />
+            </div>
+          ) : null}
+          {session !== null && session.revision_sha256 !== latest ? <p className="muted">{t('session.newer')}</p> : null}
+          {session !== null ? (
+            <ServedChecks
+              key={session.session_id}
+              checks={checksOf(session)}
+              session_id={session.session_id}
+              postEvent={countingPost}
+              revision={sapi.getRevision}
+              bar
+              onAnswered={(serveId) => setAnsweredChecks((a) => [...a, serveId])}
+            />
+          ) : null}
+          {manageSlot ? (
+            <ManagedLessonView lessonId={lessonId} lesson={lesson} notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
+          ) : (
+            <LessonView notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
+          )}
+          {session !== null ? (
+            <div className="lesson-close">
+              <CloseSession
+                key={session.session_id}
+                sessionId={session.session_id}
+                flush={flushPosts}
+                endSession={endLessonSession}
+                counts={{
+                  answers,
+                  ratings: 0,
+                  accuracy: null,
+                  cells: studied.size,
+                  studiedToday: plan.data?.studied_today ?? false,
+                }}
+                unanswered={checksOf(session)
+                  .filter((c) => !answeredChecks.includes(c.serve_id))
+                  .map((c) => ({ serve_id: c.serve_id, item_id: c.item_id }))}
+              />
+            </div>
+          ) : null}
         </div>
-      ) : null}
-      {manageSlot ? (
-        <ManagedLessonView lessonId={lessonId} lesson={lesson} notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
-      ) : (
-        <LessonView notebook={notebook} controller={controller} aside={aside} crumbs={<Crumbs lesson={lesson} />} />
-      )}
-    </div>
+      </FocusMode>
+    </LessonSessionContext.Provider>
   );
 }
 
@@ -222,16 +308,70 @@ function ManagedLessonView({
   );
 }
 
+/** WEB-SESSION FR-SESSION-2: a lesson view opens one lesson session when it mounts for a published lesson, and leaves it
+ * when it unmounts. `done` is set when the open has answered (a refusal gives no session). */
+function useLessonSession(lessonId: string, enabled: boolean): { done: boolean; session: SessionBody | null } {
+  const [state, setState] = useState<{ done: boolean; session: SessionBody | null }>({ done: false, session: null });
+  // A page restored from the back-forward cache holds a session its pagehide ended: it loads again (FR-SESSION-3).
+  useRestored();
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let live = true;
+    const sessions = createLessonSessions({
+      api: { openSession: statused(sapi.openSession), endSession: statused(sapi.endSession) },
+      newId: () => crypto.randomUUID(),
+      // FR-SESSION-3: a post refused session_ended opened a new session; the view shows and counts into that one.
+      onRenewed: (body) => {
+        if (live) setState({ done: true, session: body });
+      },
+    });
+    void sessions.open(lessonId).then((body) => {
+      const usable = body !== null && typeof body.session_id === 'string' && typeof body.revision_sha256 === 'string';
+      if (live) setState({ done: true, session: usable ? body : null });
+    });
+    // FR-SESSION-2: a page that is left ends the session with the keepalive end call on pagehide, after the queued posts
+    // (not on beforeunload: the "stay on page" answer to the unsent-posts prompt would leave an ended session on a live page).
+    const onPageHide = () => void leaveAfterFlush(() => sessions.leave());
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      live = false;
+      window.removeEventListener('pagehide', onPageHide);
+      void sessions.leave();
+    };
+  }, [lessonId, enabled]);
+  return state;
+}
+
 export function LessonPage({ lessonId }: { lessonId: string }) {
   const { api } = useServices();
+  useSessionTransport();
   const q = queries(api);
   const meta = useQuery(q.lesson(lessonId));
   const sha = meta.data?.lesson.latest_sha256 ?? null;
+  // The latest revision and the session's open load in parallel (FR-NOTEBOOK-1 (a)).
   const rev = useQuery({ ...q.revision(lessonId, sha ?? ''), enabled: sha !== null });
+  const opened = useLessonSession(lessonId, sha !== null);
+  // The open body's revision is the one on screen for the session (FR-NOTEBOOK-13); a second load happens only when they differ.
+  const pinned = opened.session?.revision_sha256 ?? sha;
+  const pinnedRev = useQuery({ ...q.revision(lessonId, pinned ?? ''), enabled: sha !== null && opened.done && pinned !== sha });
   if (meta.isPending) return <LessonSkeleton />;
   if (meta.isError) return <Failed error={meta.error} retry={() => void meta.refetch()} />;
   if (sha === null) return <NotPublished lesson={meta.data.lesson} />;
-  if (rev.isPending) return <LessonSkeleton />;
+  if (rev.isPending || !opened.done) return <LessonSkeleton />;
   if (rev.isError) return <Failed error={rev.error} retry={() => void rev.refetch()} />;
-  return <Lesson lessonId={lessonId} lesson={meta.data.lesson} notebook={rev.data as unknown as Notebook} revision={sha} />;
+  if (pinned !== sha) {
+    if (pinnedRev.isPending) return <LessonSkeleton />;
+    if (pinnedRev.isError) return <Failed error={pinnedRev.error} retry={() => void pinnedRev.refetch()} />;
+  }
+  const notebook = pinned === sha ? rev.data : pinnedRev.data;
+  return (
+    <Lesson
+      lessonId={lessonId}
+      lesson={meta.data.lesson}
+      notebook={notebook as unknown as Notebook}
+      revision={pinned ?? sha}
+      latest={sha}
+      session={opened.session}
+    />
+  );
 }

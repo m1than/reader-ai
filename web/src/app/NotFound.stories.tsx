@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { themed, withRouter } from '../ui/story';
 import { NotFound } from './NotFound';
 
+// WEB-UI FR-UI-3: the not-found view (a bad address, a bad authoring or session route id).
 const meta = {
   title: 'App/NotFound',
   component: NotFound,

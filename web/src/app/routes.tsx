@@ -6,7 +6,7 @@
 import { Button } from '@acme/ui/button';
 import { Skeleton } from '@acme/ui/skeleton';
 import { useQuery } from '@tanstack/react-query';
-import { createRootRoute, createRoute, createRouter, Outlet, useNavigate, useParams, useRouterState, type RouterHistory } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, Outlet, useParams, useRouterState, type RouterHistory } from '@tanstack/react-router';
 import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useLocale, useT, withAreas } from '../ui/i18n';
 import { WarningIcon } from '../ui/icons';
@@ -20,6 +20,7 @@ import { CourseSidebar } from './CourseSidebar';
 import { Header } from './Header';
 import { LessonList } from './LessonList';
 import { queries } from './queries';
+import { navigated } from '../session/first-action';
 import { ShellContext } from './shell';
 
 const LESSON_ID = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/;
@@ -46,6 +47,11 @@ const ObservabilityPage = lazy(
 const FreshnessPage = lazy(withAreas(() => import('../fresh/FreshnessPage').then((m) => ({ default: m.FreshnessPage })), ['fresh']));
 // WEB-MANAGE FR-MANAGE-6: /settings, a lazy chunk with its own catalogues.
 const SettingsPage = lazy(withAreas(() => import('../manage/SettingsPage').then((m) => ({ default: m.SettingsPage })), ['manage', 'accounts', 'kb']));
+// WEB-SESSION FR-SESSION-4: the home at `/`, a lazy chunk with the `session` catalogues (WEB-UI session_revision).
+// WEB-SESSION FR-SESSION-4, -7, -8, -12 and -13 (WEB-UI session_revision): the home, the recall deck, the review route,
+// habit setup and progress share one lazy chunk, with the `session` catalogues.
+const SessionPages = lazy(withAreas(() => import('../session/pages').then((m) => ({ default: m.SessionPages })), ['session']));
+type SessionPageName = 'home' | 'recall' | 'habit' | 'progress' | 'review';
 // FR-UI-34: WEB-KB's G2 concept review, a lazy chunk with its own catalogues, for the owner only.
 const ConceptsPage = lazy(withAreas(() => import('../kb/ConceptsPage').then((m) => ({ default: m.ConceptsPage })), ['kb']));
 // WEB-UI FR-UI-37: WEB-KB's knowledge pages, lazy chunks with the kb catalogues. Ids reach each page as raw path strings.
@@ -58,23 +64,6 @@ const KnowledgeBookPage = lazy(withAreas(() => import('../kb/BookPages').then((m
 // WEB-AUTHORING FR-AUTHORING-1 (WEB-UI FR-UI-38): the owner's G1 sector review and G2 lesson review, lazy chunks.
 const SectorsPage = lazy(withAreas(() => import('../authoring/sectors/SectorsPage').then((m) => ({ default: m.SectorsPage })), ['authoring']));
 const ReviewPage = lazy(withAreas(() => import('../authoring/review/ReviewPage').then((m) => ({ default: m.ReviewPage })), ['authoring']));
-
-/** FR-UI-13 first run: an owner with no lessons and no material at all lands on /import (history replace). */
-function useFirstRun(lessons: LessonSummary[] | undefined) {
-  const { api, plan } = useServices();
-  const me = useQuery(queries(api).me());
-  const navigate = useNavigate();
-  const owner = me.data?.role === 'owner';
-  const materials = useQuery({
-    queryKey: ['plan', 'materials'],
-    queryFn: () => plan!.materials(),
-    enabled: owner && plan !== undefined && lessons !== undefined && lessons.length === 0,
-  });
-  const empty = materials.isSuccess && materials.data.materials.length === 0;
-  useEffect(() => {
-    if (empty) void navigate({ to: '/import', replace: true });
-  }, [empty, navigate]);
-}
 
 const useAppT = () => useT('app', en);
 
@@ -158,19 +147,27 @@ function Shell() {
           <CourseSidebar key={current ?? '-'} current={current} prefix="sidebar" />
         </aside>
         <main id="content" tabIndex={-1}>
-          {bad ? <NotFound /> : <Outlet />}
+          {bad ? (
+            <NotFound />
+          ) : (
+            <Suspense fallback={<Loading label="loading.lessons" />}>
+              <Outlet />
+            </Suspense>
+          )}
         </main>
       </div>
     </>
   );
 }
 
+/** The home at `/` (WEB-SESSION FR-SESSION-4): a lazy chunk with the `session` catalogues. The owner's first-run decision
+ * (FR-UI-13) is made inside it, before it renders its step. */
+
 function ListPage() {
   const { api } = useServices();
   const q = useQuery(queries(api).lessons());
   const hash = useRouterState({ select: (s) => s.location.hash });
   const focusCourse = hash.startsWith('course-') ? hash.slice('course-'.length) : null;
-  useFirstRun(q.data?.lessons);
   const t = useAppT();
   const { formatLocale } = useLocale();
   return (
@@ -200,7 +197,22 @@ function ListPage() {
 
 const rootRoute = createRootRoute({ component: Shell, notFoundComponent: NotFound });
 
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: ListPage });
+// WEB-UI FR-UI-3 (session revision): `/#course-<id>` (the course links of WEB-NOTEBOOK and WEB-MANAGE) moves to
+// `/lessons#course-<id>` by a history replace; the home (the lazy chunk) makes that replace.
+const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => <SessionPages page="home" /> });
+
+const lessonsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/lessons', component: ListPage });
+
+// WEB-SESSION FR-SESSION-7, -12 and -13: the recall deck, habit setup and progress, for every signed-in user.
+// The recall deck, habit setup and progress: one page each of the session chunk, for every signed-in user.
+const sessionRoute = (path: string, page: SessionPageName) =>
+  createRoute({ getParentRoute: () => rootRoute, path, component: () => <SessionPages page={page} /> });
+const recallRoute = sessionRoute('/recall', 'recall');
+const habitRoute = sessionRoute('/habit', 'habit');
+const progressRoute = sessionRoute('/progress', 'progress');
+
+// WEB-SESSION FR-SESSION-8: the review route; its page checks the route id (a bad id is not-found, with no request).
+const sessionReviewRoute = sessionRoute('/review/$routeId', 'review');
 
 const lessonRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -216,7 +228,9 @@ const lessonRoute = createRoute({
           </div>
         }
       >
-        <LessonPage lessonId={lessonId} />
+        {/* Keyed by the lesson: the router keeps the component across a param change, and a session, the pinned revision and
+            the counts belong to one lesson (code review round 2, finding 10). */}
+        <LessonPage key={lessonId} lessonId={lessonId} />
       </Suspense>
     );
   },
@@ -456,6 +470,11 @@ const reviewRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  lessonsRoute,
+  recallRoute,
+  habitRoute,
+  progressRoute,
+  sessionReviewRoute,
   lessonRoute,
   importRoute,
   signupsRoute,
@@ -469,8 +488,15 @@ const routeTree = rootRoute.addChildren([
   reviewRoute,
 ]);
 
-export const createAppRouter = (history: RouterHistory) =>
-  createRouter({ routeTree, history, defaultNotFoundComponent: NotFound });
+export const createAppRouter = (history: RouterHistory) => {
+  const router = createRouter({ routeTree, history, defaultNotFoundComponent: NotFound });
+  // WEB-SESSION FR-SESSION-14: an in-app navigation to another path (not the first load) restarts the first-action window
+  // where the navigation starts.
+  router.subscribe('onBeforeNavigate', (e) => {
+    if (e.fromLocation !== undefined && e.pathChanged) navigated();
+  });
+  return router;
+};
 
 /** True when a raw path addresses the lesson route with an id outside the pattern (checked before routing, since a
  * router may normalise `..`). */

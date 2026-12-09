@@ -207,3 +207,10 @@ review: "Split out of WEB-IMPORT on 2026-11-23 (coordinator decision (B)): FR-IM
 # does-not-fit reasons are mapped through this catalogue (FR-UI-30's enum rule). WEB-MANAGE FR-MANAGE-3 reuses this
 # form, pre-filled, for "Change dates and pace", and SRV-PLAN FR-PLAN-20's 409 `course_deleted` gets the copy "This
 # book's course was deleted." with "Restore the course".
+
+# Proposed paired change (2026-12-08, V/web-session, task B1; WEB-UI `session_revision`, deep-reviewer (Opus) round 4).
+# Promoted 2026-12-08 (WEB-UI's `session_revision` is in force). WEB-UI moved the lesson list from `/` to
+# `/lessons` (`/` becomes WEB-SESSION's home). Path only: FR-IMPORT-6's done link "Go to the lesson list"
+# (web/src/import/plan/PlanSection.tsx line 346, `<a href="/">`, catalogue key `done.list`) goes to `/lessons`; its
+# text and every other behaviour are unchanged. No test of this spec reads that link's href (none under
+# web/src/import/plan/** or e2e/web/import/plan/** asserts it), so no test changes with it (H2).

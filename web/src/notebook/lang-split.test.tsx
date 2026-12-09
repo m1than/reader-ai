@@ -107,7 +107,7 @@ describe('user-written text in chrome (FR-UI-32)', () => {
       return new Response(null, { status: 404 });
     });
     await act(async () => {
-      render(<AppRoot initialPath="/" fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
+      render(<AppRoot initialPath="/lessons" fetch={fetchFn as unknown as typeof fetch} navigateAway={vi.fn()} />);
     });
     const main = await waitFor(() => {
       const m = document.querySelector('main#content') as HTMLElement | null;

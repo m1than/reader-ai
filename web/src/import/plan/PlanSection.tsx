@@ -343,7 +343,7 @@ export function PlanSection({ api, materialId, stored, locale, today = () => loc
               {done.compile && 'run_id' in done.compile ? <p>{t('done.compiling')}</p> : null}
               {done.compile && 'error' in done.compile ? <p>{message(done.compile.error, t)}</p> : null}
               <p>
-                <a href="/">{t('done.list')}</a>
+                <a href="/lessons">{t('done.list')}</a>
               </p>
               {goalHere !== null ? (
                 <p>
