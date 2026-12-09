@@ -91,6 +91,10 @@ class Run:
         self.calls: list[dict[str, Any]] = []
         self.first_try: int | None = None  # the diagram rule failures on the draft's M'
         self.fact_reports: list[tuple[str, dict[str, int]]] = []  # (nb_sha, edge verdict counts), in call order
+        # Unit 04b (ADR-0044 D8 rule 3): `measure_revise` asks for one measurement-only revise after prerequisites.
+        self.measure_revise = cfg.get("measure_revise") is True
+        self.measure_attempted = False
+        self.reviews: list[tuple[str, Any]] = []  # (nb_sha, parsed report) of each valid review, in call order
 
     # -- money ------------------------------------------------------------------------------------------------
     def reserve(self, stage: str, prompt_chars: int) -> tuple[float, float]:
@@ -226,12 +230,16 @@ class Run:
         if self.diagrams:
             self.fact_reports.append((self.nb_sha(nb), R.edge_verdicts(raw, self.aliases)))
 
-    def controls(self) -> dict[str, bool]:
+    def controls(self, stop: str | None, unmeasured: list[str]) -> dict[str, bool]:
         """Every enabled key's control: each holds when the prompt says what the key asks for. The one place that
         writes summary["controls"]; a key adds its entry here."""
         out: dict[str, bool] = {}
         if self.diagrams:
             out["diagram_request"] = f"Write exactly {self.diagrams} diagrams." in self.instructions["draft"]
+        if self.measure_revise:  # unit 04b: holds when the run needed no measurement, or the harness asked for it
+            ran = any(c["stage"] == "revise" and not c.get("measure_only") for c in self.calls)
+            out["measure_revise"] = (stop not in MEASURE_AFTER or ran or self.measure_attempted
+                                     or "revise:no_review" in unmeasured)
         return out
 
     def diagram_block(self, nb: dict[str, Any] | None) -> dict[str, Any]:
@@ -251,6 +259,26 @@ class Run:
 
     def nb_chars(self, nb: dict[str, Any]) -> int:
         return len(json.dumps(self.compact(nb), ensure_ascii=False))
+
+    async def measure_revise_call(self, nb: dict[str, Any], n: int, unmeasured: list[str]) -> None:
+        """Unit 04b (cfg `measure_revise`): one measurement-only revise on the final M', after prerequisites. Its output
+        is validated and written as measure-revise.json; it is never the final M', never in F, never fact-checked. Every
+        Stop it raises goes to `unmeasured` and never changes the run's stop (B1, A9)."""
+        if any(c["stage"] == "revise" and (c.get("outcome") == "ok" or c.get("truncated")) for c in self.calls):
+            return  # a loop's revise ran: rule 3 has its measured revise
+        judged = [v for sha, v in self.reviews if sha == self.nb_sha(nb)]
+        if not judged:  # no valid review on the final M': nothing to revise against (the review is the input)
+            unmeasured.append("revise:no_review")
+            return
+        user = {"notebook": self.compact(nb), "failed_check": "adversarial_review", "adversarial_review": judged[-1]}
+        self.measure_attempted = True
+        try:
+            raw, (nb_m, _), row = await self.stage("revise", user, [], n, self.build, measure_only=True)
+        except Stop as s:
+            unmeasured.append(f"revise:{s.code}")
+            return
+        row["parts"] = R.part_chars(nb_m)
+        (self.text / "measure-revise.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
 
     # -- the compile --------------------------------------------------------------------------------------------
     async def compile(self) -> dict[str, Any]:
@@ -290,6 +318,7 @@ class Run:
                     else:
                         raw, rv, _ = await self.stage("adversarial_review", {"notebook": self.compact(nb)},
                                                       ["prerequisites"], n, R.check_review)
+                        self.reviews.append((self.nb_sha(nb), raw))
                         self.step("adversarial_review", rv)
                         last_checks.append("adversarial_review")
                         if rv["fails"]:
@@ -344,6 +373,8 @@ class Run:
                     if name == "fact_check":
                         self.judged(nb, raw_m)
                     ran.add(name)
+                    if name == "adversarial_review":
+                        self.reviews.append((self.nb_sha(nb), raw_m))
                     self.step(f"{name}_measurement_only", rep)
                 except Stop as s:
                     unmeasured.append(f"{name}:{s.code}")
@@ -380,6 +411,8 @@ class Run:
                         stop, stop_stage = "cap", s.stage
                     else:
                         unmeasured.append(f"prerequisites:{s.code}")
+            if self.measure_revise and stop in MEASURE_AFTER:  # unit 04b: the last call of the run
+                await self.measure_revise_call(nb, n, unmeasured)
         final: dict[str, Any] = {}
         if nb is not None:
             fails = self.rules(nb, strips)
@@ -410,7 +443,7 @@ class Run:
             summary["config_tree"] = self.cfg["config_tree"]
         if self.diagrams:
             summary["diagrams"] = self.diagram_block(nb)
-        ctl = self.controls()
+        ctl = self.controls(stop, unmeasured)
         if ctl:
             summary["controls"] = ctl
         (self.numbers / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")

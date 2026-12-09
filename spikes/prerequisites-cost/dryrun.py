@@ -193,9 +193,10 @@ class Fake:
 
 
 def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None,
-           remeasure: bool = False, diagrams: int = 0) -> dict[str, Any]:
+           remeasure: bool = False, diagrams: int = 0, measure: bool = False) -> dict[str, Any]:
     """The 2026-12-05 configuration, or with `remeasure` the keys driver.prep adds for the re-measure, or with
-    `diagrams` the cfg key of ADR-0047 D2 (absent when 0)."""
+    `diagrams` the cfg key of ADR-0047 D2 (absent when 0), or with `measure` the cfg key `measure_revise` (ADR-0044
+    D8 rule 3; absent when False)."""
     import yaml
     catalogue = yaml.safe_load((driver.REPO / "spec/fixtures/SRV-SKILLS/skills.yaml").read_text(encoding="utf-8"))
     cfg = {"run_id": run_id, "commit": "dry-run", "cap_usd": cap, "source_dir": str(src), "source_sha256": sha,
@@ -205,14 +206,16 @@ def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None,
         cfg |= {"prereg": driver.PREREG, "a1": driver.A1, "notebook_cap": driver.NOTEBOOK_CAP}
     if diagrams:
         cfg["diagrams"] = diagrams
+    if measure:
+        cfg["measure_revise"] = True
     return cfg
 
 
 def run(tmp: Path, src: Path, run_id: str, script: dict[str, list[str]], cap: float = 8.0,
         sha: str | None = None, extra: float = 0.0, thinking: int | None = 0,
-        remeasure: bool = False, diagrams: int = 0) -> tuple[dict[str, Any], Fake]:
+        remeasure: bool = False, diagrams: int = 0, measure: bool = False) -> tuple[dict[str, Any], Fake]:
     fake = Fake(script, extra, thinking, a1=not remeasure, dia=diagrams > 0)
-    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha, remeasure, diagrams), fake,
+    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha, remeasure, diagrams, measure), fake,
                                             tmp / "results" / run_id, tmp / "text" / run_id))
     return s, fake
 
@@ -905,6 +908,78 @@ def diagram_cases(tmp: Path, src: Path, runs: dict[str, dict[str, Any]]) -> None
            "A13 config_tree on the source_mismatch early return")
 
 
+# ---------------------------------------------------------------- measure_revise (ADR-0044 D8 rule 3; unit 04b)
+
+def measure_revise_cases(tmp: Path, src: Path) -> None:
+    """cfg `measure_revise`: one measurement-only revise after prerequisites, the last call. It never changes the
+    run's stop, never reaches F or the final M', and its Stops go to `unmeasured` (B1, A9, A10)."""
+    base = {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["ok"]}
+    # a compared pair shares its run id (the first prompt line carries it, so costs differ across ids) and its script
+    # 1. the key absent: no measure-only call and no control entry
+    off, _ = run(tmp / "off", src, "mr", base)
+    expect(not any(c.get("measure_only") for c in off["calls"]) and "controls" not in off,
+           "mr01 the key absent: no measure-only revise, no control")
+    # 2. the key on, 0 loops: exactly one extra revise, measure-only, after prerequisites, the last call
+    on, f_on = run(tmp / "on", src, "mr", base, measure=True)
+    expect(stages(on) == ["draft", "fact_check", "adversarial_review", "prerequisites", "revise"]
+           and on["calls"][-1]["measure_only"] and on["stop"] == "passed" and on["loops"] == 0,
+           "mr02 one measure-only revise after prerequisites, the last call")
+    expect(on["controls"] == {"measure_revise": True}, "mr02 controls.measure_revise is True")
+    prereq_cost = [c["total_cost_usd"] for c in on["calls"] if c["stage"] == "prerequisites"]
+    expect(prereq_cost == [c["total_cost_usd"] for c in off["calls"] if c["stage"] == "prerequisites"],
+           "mr02 the prerequisites cost is unchanged")
+    rev_user = [p for st, p in f_on.payloads if st == "revise"][-1]
+    expect(set(rev_user) == {"notebook", "failed_check", "adversarial_review"}
+           and rev_user["failed_check"] == "adversarial_review"
+           and rev_user["adversarial_review"] == {"findings": [{"cell": "e-alpha", "claim": None, "blocking": False,
+                                                              "text": "t"}]},
+           "mr02 the input is the final M' and the last valid review report")
+    text, text_off = tmp / "on" / "text" / "mr", tmp / "off" / "text" / "mr"
+    expect(json.loads((text / "final-M.json").read_text()) == rev_user["notebook"]
+           and (text / "measure-revise.json").exists() and on["calls"][-1]["parts"],
+           "mr02 the output is measure-revise.json; final M' and F are the no-key run's")
+    expect((text / "final-M.json").read_text() == (text_off / "final-M.json").read_text()
+           and (text / "F.json").read_text() == (text_off / "F.json").read_text(),
+           "mr02 final-M.json and F.json are byte-identical to the no-key run")
+    # 3. the key on, 1 loop: a loop's revise ran, so no measure-only call
+    loop, _ = run(tmp / "loop", src, "mr", {**base, "adversarial_review": ["blocking", "ok"]}, measure=True)
+    expect(loop["loops"] == 1 and not any(c.get("measure_only") for c in loop["calls"])
+           and stages(loop)[-1] == "prerequisites" and loop["controls"] == {"measure_revise": True},
+           "mr03 a loop ran: no measure-only revise")
+    # 4. every Stop of the measure-only revise goes to `unmeasured`; stop, status and prerequisites are the no-key run's
+    for code, how in (("void_provider", "transient"), ("truncated", "truncated"), ("stage_failed", "invalid")):
+        s_on, _ = run(tmp / "on4" / code, src, "mr", {**base, "revise": [how]}, measure=True)
+        s_off, _ = run(tmp / "off4" / code, src, "mr", {**base, "revise": [how]})
+        expect((s_on["stop"], s_on["status"], s_on["unmeasured"]) == ("passed", "measured", [f"revise:{code}"]),
+               f"mr04 {code}: unmeasured revise:{code}, the stop unchanged")
+        expect([c["total_cost_usd"] for c in s_on["calls"] if c["stage"] == "prerequisites"]
+               == [c["total_cost_usd"] for c in s_off["calls"] if c["stage"] == "prerequisites"],
+               f"mr04 {code}: the prerequisites cost is unchanged")
+        if code == "truncated":
+            expect(s_on["calls"][-1]["measure_only"] and s_on["calls"][-1]["truncated"] is True,
+                   "mr04 a truncated measure-only revise has truncated True on its row")
+    # 4b. refused: after prerequisites less is left than the revise's reserve; the control still holds (attempted)
+    probe, _ = run(tmp / "r-probe", src, "mr", {**base, "prerequisites": ["dear"]})
+    extra = round(8.0 - probe["total_cost_usd"] - 0.1, 6)
+    r_off, _ = run(tmp / "r-off", src, "mr", {**base, "prerequisites": ["dear"]}, extra=extra)
+    r_on, _ = run(tmp / "r-on", src, "mr", {**base, "prerequisites": ["dear"]}, extra=extra, measure=True)
+    expect((r_on["stop"], r_on["unmeasured"]) == ("passed", ["revise:refused"]) and stages(r_on)[-1] == "prerequisites"
+           and r_on["controls"] == {"measure_revise": True}, "mr04r refused: unmeasured, the stop unchanged")
+    expect(r_on["total_cost_usd"] == r_off["total_cost_usd"], "mr04r a refused call spends nothing")
+    # 5. A10: on the 0-loop run, the filtered summary gives the formula's loop floor; the unfiltered one counts a loop
+    filt = copy.deepcopy(on)
+    filt["calls"] = [c for c in on["calls"] if not c.get("measure_only")]
+    expect(evaluate.components(filt)["loop"] == 1.66 and not evaluate.components(filt)["loop_measured"]
+           and evaluate.components(filt)["first_pass"] == evaluate.components(off)["first_pass"],
+           "A10 filtered: loop 1.66, first pass unchanged")
+    unf = evaluate.components(on)
+    expect(unf["loop_measured"] and unf["loop"] != 1.66, "A10 unfiltered: the measure-only revise counts as a loop")
+    # 6. no valid review on the final M': not attempted, `revise:no_review`; the control still holds
+    nr, _ = run(tmp / "noreview", src, "mr", {**base, "adversarial_review": ["truncated"]}, measure=True)
+    expect(nr["unmeasured"] == ["adversarial_review:truncated", "revise:no_review"] and stages(nr)[-1] == "prerequisites"
+           and nr["controls"] == {"measure_revise": True}, "mr06 no valid review: revise:no_review, not attempted")
+
+
 # ---------------------------------------------------------------- the harness baseline (review A12)
 
 BASELINE = Path(__file__).with_name("dryrun_baseline.json")
@@ -981,6 +1056,7 @@ def main() -> None:
         driver_cases(tmp, runs)
         remeasure_cases(tmp, src)
         diagram_cases(tmp, src, runs)
+        measure_revise_cases(tmp, src)
         summaries = list((tmp / "results").glob("*/summary.json"))
         n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
     expect(BASELINE.exists(), "dryrun_baseline.json is missing: run dryrun.py --write-baseline")
