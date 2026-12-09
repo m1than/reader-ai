@@ -39,16 +39,25 @@ docs/progress.yaml V.goal-tutor-bench; owner 2026-12-09, `budget.goal_tutor_benc
   discordant pairs, P(lost - gained >= 3) = P(Bin(10, 0.5) >= 7), about 0.17: the false-fail rate is not small.
 
 ## Void conditions (did not measure; nothing judged)
-- Either run has fewer than 40 terminal records or ids other than the bench set (`n_lt_40`). That includes a stop by
-  the daily cap, the spend cap or the UTC-day guard before question 40.
-- Both runs share a UTC date (`same_utc_day`).
-- Build inputs differ (`build_differs`): `git diff --name-only C1 C2` lists any path other than docs/progress.yaml,
-  this README and this spike's results/. `goal.json` must be unchanged. The `all` tree must differ from C2 by the one
-  line only (checked before the run and logged).
-- Positive controls (evaluate.py):
-  - in `all`, an answered record whose `goal_version` is not the approved synthetic version (`control:goal_sent`);
-  - in `off`, a non-null `goal_version` (`control:off_clean`).
-- More than 2 records in either run in state `failed` or `expired` (`failures_gt_2`; chosen: P4 and P5 had at most 1
+The causes are the names evaluate.py writes (`causes` in verdict-<tag>.json). A run with a layout cause is judged
+as void before any other check.
+- `runs_in_dir`: the run directory does not hold exactly one `tutor-bench-*.json`.
+- `sidecar_in_dir`: it does not hold exactly one `goal-sidecar-<stamp>.json`.
+- `sidecar_stamp`: the sidecar's stamp is not the run file's stamp (`YYYYMMDDTHHMMSSmmmZ`).
+- `framing_mismatch:off` or `framing_mismatch:all`: the sidecar's `framing` is null or is not the arm's value.
+- `n_lt_40`: a run has fewer than 40 terminal records. That includes a stop by the daily cap, the spend cap or the
+  UTC-day guard before question 40, which leaves the record file short (it has no `stopped_by` field).
+- `ids_not_bench_set`: a run's ids are not 40 unique ids, or the two runs' id sets differ.
+- `same_utc_day`: both runs share a UTC date.
+- `day_order`: the `off` run's date is not before the `all` run's date.
+- `build_differs`: `git diff --name-only C1 C2` lists any path other than docs/progress.yaml, this README and this
+  spike's results/ (`ALLOWED_BETWEEN`; a directory entry matches its prefix). `goal.json` must be unchanged. The `all`
+  tree must differ from C2 by the one line only (checked before the run and logged).
+- Positive controls:
+  - `control:goal_sent`: in `all`, an answered record whose sidecar `goal_version` is not the approved synthetic
+    version (or no approved version is recorded);
+  - `control:off_clean`: in `off`, a non-null sidecar `goal_version`.
+- `failures_gt_2`: more than 2 records in either run in state `failed` or `expired` (chosen: P4 and P5 had at most 1
   failed of 40).
 - `voids_allowed` is 0. A void blocks the task with its cause and an ask. A crashed run is not resumed.
 
@@ -93,6 +102,13 @@ The agent runs it with `reader up` and slice.sh; the agent reads no Keychain ite
 
 ### Run procedure
 
+**Own worktree and branch (review C round 2):** M3 runs from its own worktree on its own branch, so commits of the
+other units cannot void day 2 (`build_differs`). Before day 1, the coordinator runs, from the repository root:
+`git worktree add ../reader-ai-m3 -b V/m3-bench <commit with units 01, 08, 08b, 09>`, and records the branch
+`V/m3-bench` in `V.goal-tutor-bench`. Every command of both days (`reader up`, every slice.sh command, evaluate.py)
+and every commit of both days is made from `../reader-ai-m3`. The only commits there between the days are the day-1
+run log, progress.yaml and results. After day 2 and RESULT.md, the branch is merged into V/paid-followups.
+
 **One stack (review C round 3, note 1):** the Compose project name `reader` is shared by every checkout. A
 `reader up` (or `reader down`) from any other checkout during M3's windows would rebuild the stack mid-run and void
 day 2. The windows run from day 1 step 2 to step 5, and from day 2 step 2 to step 9. In them, no other agent or unit
@@ -112,14 +128,18 @@ Day 1 (UTC), arm `off`:
    must report versions 0, no draft and no reask.
 4. Paid: `bash e2e/live/slice.sh --config "$CFG" --out ~/reader-live/m3-off --no-ingest --steps tutor-bench --tutor-bench-dir ~/reader-live/m3-off-bench --tutor-bench-framing off`
 5. `python3 -E spikes/_lib/driver.py bench-spend ~/reader-live/m3-off-bench spikes/goal-tutor-bench/results/m3-off`.
-   Paste `ledger-row` and `log-line` with the Edit tool. Commit only docs/progress.yaml and spikes/goal-tutor-bench
-   (README and results). Nothing else may change before day 2.
+   Paste `ledger-row` and `log-line` with the Edit tool. Commit only docs/progress.yaml, the results directory, and
+   the `## Run log` section of README.md (no other README section changes). Nothing else may change before day 2.
 
 Day 2 (a later UTC day), arm `all`. No commit between steps 2 and 9:
-1. `driver.py covered ...` must print `covered`. Also count day 1's settlements above their reserve:
-   `docker compose -p <reader project> logs worker --since <day-1 run start> | grep -c reserve_exceeded` must print
-   0. Only the count is printed; FR-OBS logs hold no secrets. The $3.15 bound assumes none. If the count is not 0,
-   or the command is refused, block run 2 with the count as the reason.
+1. `driver.py covered ...` must print `covered`. Also count day 1's settlements above their reserve. Check first that
+   the worker container has run since day 1's run began: `docker inspect -f '{{.State.StartedAt}}'
+   "$(docker compose -p <reader project> ps -q worker)"` must show a start time before day 1's run start (recorded in
+   the run log). `docker compose logs` covers only the current container, so a later start means day 1's lines are
+   gone: block run 2 with that reason. Otherwise run
+   `docker compose -p <reader project> logs worker --since <day-1 run start> | grep -c reserve_exceeded`, which must
+   print 0. Only the count is printed; FR-OBS logs hold no secrets. The $3.15 bound assumes none. If the count is not
+   0, or the command is refused, block run 2 with the count as the reason.
 2. With the Edit tool, change `server/src/reader/tutor/params.py` line 21 to `GOAL_FRAMING: str = "all"`.
 3. `git status --porcelain` must print exactly ` M server/src/reader/tutor/params.py`, which also catches untracked
    files. `git diff -U0` must show only that one line. `driver.py clean spikes/goal-tutor-bench/prereg.json` must

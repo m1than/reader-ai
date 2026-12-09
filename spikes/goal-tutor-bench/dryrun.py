@@ -17,7 +17,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from evaluate import (  # noqa: E402
-    ALLOWED_BETWEEN, PREREG, load_run, main as evaluate_main, mcnemar_exact, paired, same_build, verdict_of, voids,
+    ALLOWED_BETWEEN, PREREG, load_run, main as evaluate_main, mcnemar_exact, paired, reported, same_build,
+    verdict_of, voids,
 )
 
 FAILS: list[str] = []
@@ -133,6 +134,13 @@ def check_voids() -> None:
         expect("n_lt_40" in voids(o, a, True), "39 records: n_lt_40")
         o, a = runs("same", off_recs, all_recs, date_all="2026-12-09")
         expect("same_utc_day" in voids(o, a, True), "same date: same_utc_day")
+        o, a = runs("order", off_recs, all_recs, date_all="2026-12-08")
+        expect("day_order" in voids(o, a, True), "framing day before baseline day: day_order")
+        o, a = runs("shortoff", off_recs[:39], all_recs)
+        expect("n_lt_40" in voids(o, a, True), "baseline with 39 records: n_lt_40")
+        rep = reported(*runs("valid2", off_recs, all_recs))
+        expect(rep["all"]["grounded_by_gold_in_find"]["in_find"] == {"n": 40, "grounded": 40},
+               f"reported split by gold_in_find: {rep['all']['grounded_by_gold_in_find']}")
         o, a = runs("build", off_recs, all_recs)
         expect("build_differs" in voids(o, a, False), "build not same: build_differs")
         # an answered all-arm record whose sidecar says goal_version null
@@ -175,24 +183,25 @@ def check_build() -> None:
             git("add", "-A")
             git("commit", "-q", "-m", "c2")
             c2 = git("rev-parse", "HEAD")
-            expect(same_build(c1, c2), "progress, README and results only: same_build")
+            repo = Path(tmp)
+            expect(same_build(c1, c2, repo), "progress, README and results only: same_build")
             Path("pilot/bashir/course.yaml").write_text("c: 2\n", encoding="utf-8")
             git("commit", "-q", "-am", "c3")
             c3 = git("rev-parse", "HEAD")
-            expect(not same_build(c1, c3), "pilot/bashir/course.yaml changed: build_differs")
+            expect(not same_build(c1, c3, repo), "pilot/bashir/course.yaml changed: build_differs")
             # main() end to end on real commits: a measured pair passes, a pair across c3 is void
             off, all_ = pair(lost={0, 1, 2}, gained={3})
             with tempfile.TemporaryDirectory() as runs_tmp:
                 rt = Path(runs_tmp)
                 write_run(rt / "off", off, "off", approved=None, commit=c1)
                 write_run(rt / "all", all_, "all", date="2026-12-10", approved=1, commit=c2)
-                evaluate_main(rt / "off", rt / "all", rt / "out")
+                evaluate_main(rt / "off", rt / "all", rt / "out", repo)
                 tag = json.loads(PREREG.read_text(encoding="utf-8"))["tag"]
                 v = json.loads((rt / "out" / f"verdict-{tag}.json").read_text(encoding="utf-8"))
                 expect(v["verdict"] == "pass" and (v["lost"], v["gained"], v["n"]) == (3, 1, 40),
                        f"main pass case: {v.get('verdict')}")
                 write_run(rt / "all3", all_, "all", date="2026-12-10", approved=1, commit=c3)
-                evaluate_main(rt / "off", rt / "all3", rt / "out3")
+                evaluate_main(rt / "off", rt / "all3", rt / "out3", repo)
                 v3 = json.loads((rt / "out3" / f"verdict-{tag}.json").read_text(encoding="utf-8"))
                 expect(v3["verdict"] == "void" and v3["causes"] == ["build_differs"],
                        f"main void case: {v3}")
@@ -200,7 +209,7 @@ def check_build() -> None:
             Path("spikes/goal-tutor-bench/goal.json").write_text('{"x": 1}\n', encoding="utf-8")
             git("commit", "-q", "-am", "c4")
             c4 = git("rev-parse", "HEAD")
-            expect(not same_build(c1, c4), "goal.json changed: build_differs")
+            expect(not same_build(c1, c4, repo), "goal.json changed: build_differs")
         finally:
             os.chdir(cwd)
     expect(ALLOWED_BETWEEN == ("docs/progress.yaml", "spikes/goal-tutor-bench/README.md",

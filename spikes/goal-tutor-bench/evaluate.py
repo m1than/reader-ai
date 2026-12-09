@@ -21,6 +21,7 @@ RUN = re.compile(r"^tutor-bench-.+\.json$")
 SIDECAR = re.compile(r"^goal-sidecar-\d{8}T\d+Z\.json$")
 STAMP = re.compile(r"^\d{8}T\d+Z$")  # YYYYMMDDTHHMMSSmmmZ, the run file's stamp (e2e/web/live/bench-goal.ts)
 PREREG = Path(__file__).resolve().with_name("prereg.json")
+REPO_ROOT = Path(__file__).resolve().parents[2]  # git diff runs here, whatever the caller's cwd
 
 
 def load_run(bench_dir: Path) -> dict[str, Any]:
@@ -44,9 +45,10 @@ def load_run(bench_dir: Path) -> dict[str, Any]:
             "records": record["records"], "sidecar": sidecar}
 
 
-def same_build(c1: str, c2: str) -> bool:
-    """True when every path that differs between c1 and c2 is an allowed one. Run from the repository root."""
-    out = subprocess.run(["git", "diff", "--name-only", c1, c2], capture_output=True, text=True, check=True).stdout
+def same_build(c1: str, c2: str, repo: Path = REPO_ROOT) -> bool:
+    """True when every path that differs between c1 and c2 is an allowed one (git runs in `repo`)."""
+    out = subprocess.run(["git", "diff", "--name-only", c1, c2], cwd=repo, capture_output=True, text=True,
+                         check=True).stdout
     paths = [p for p in out.splitlines() if p]
     return all(any(p == a or (a.endswith("/") and p.startswith(a)) for a in ALLOWED_BETWEEN) for p in paths)
 
@@ -97,10 +99,13 @@ def voids(off_run: dict[str, Any], all_run: dict[str, Any], build_ok: bool) -> l
         if sum(1 for r in run["records"] if r.get("state") in ("failed", "expired")) > 2:
             causes.append("failures_gt_2")
     ids = {arm: [r["id"] for r in run["records"]] for arm, run in (("off", off_run), ("all", all_run))}
-    if len(set(ids["off"])) != GATE_N or set(ids["off"]) != set(ids["all"]) or len(ids["all"]) != GATE_N:
+    if any(len(v) != GATE_N or len(set(v)) != GATE_N for v in ids.values()) or set(ids["off"]) != set(ids["all"]):
         causes.append("ids_not_bench_set")
-    if off_run["header"]["date"] == all_run["header"]["date"]:
+    off_day, all_day = off_run["header"]["date"], all_run["header"]["date"]
+    if off_day == all_day:
         causes.append("same_utc_day")
+    elif not off_day < all_day:  # ISO dates compare as strings: the baseline is day 1, the framing day 2
+        causes.append("day_order")
     if not build_ok:
         causes.append("build_differs")
     approved = all_run["sidecar"].get("goal_version_approved")
@@ -140,6 +145,12 @@ def _arm_numbers(run: dict[str, Any]) -> dict[str, Any]:
         "closing_question_share": round(closing / len(answered), 4) if answered else None,
         "insufficient": sum(1 for r in recs if r.get("insufficient") is True),
         "gold_in_find": sum(1 for r in recs if r.get("gold_in_find") is True),
+        # the grounded share split by whether a gold page was among find's cards (a miss is the tutor's or retrieval's)
+        "grounded_by_gold_in_find": {
+            name: {"n": len(part), "grounded": sum(1 for r in part if grounded(r))}
+            for name, part in (("in_find", [r for r in recs if r.get("gold_in_find") is True]),
+                               ("not_in_find", [r for r in recs if r.get("gold_in_find") is not True]))
+        },
         "p95_wall_s": p95([r["wall_s"] for r in recs]),
         "mean_usd": round(sum(r["usd"] for r in answered) / len(answered), 6) if answered else None,
         "total_usd": round(sum(r["usd"] for r in recs), 6),
@@ -153,11 +164,11 @@ def reported(off_run: dict[str, Any], all_run: dict[str, Any]) -> dict[str, Any]
     return {"off": _arm_numbers(off_run), "all": _arm_numbers(all_run)}
 
 
-def main(off_dir: Path, all_dir: Path, out: Path) -> None:
+def main(off_dir: Path, all_dir: Path, out: Path, repo: Path = REPO_ROOT) -> None:
     tag = json.loads(PREREG.read_text(encoding="utf-8"))["tag"]
     off_run, all_run = load_run(off_dir), load_run(all_dir)
     loaded = not off_run["voids"] and not all_run["voids"]
-    build_ok = loaded and same_build(off_run["header"]["commit"], all_run["header"]["commit"])
+    build_ok = loaded and same_build(off_run["header"]["commit"], all_run["header"]["commit"], repo)
     causes = voids(off_run, all_run, build_ok)
     if causes:
         result: dict[str, Any] = {"verdict": "void", "causes": causes}
