@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import json
 import math
 import random
@@ -673,7 +674,69 @@ def remeasure_cases(tmp: Path, src: Path) -> None:
            "prep writes the re-measure configuration")
 
 
+# ---------------------------------------------------------------- the harness baseline (review A12)
+
+BASELINE = Path(__file__).with_name("dryrun_baseline.json")
+
+
+class Recording(Fake):
+    """A Fake that fingerprints every provider call before it answers."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.prints: list[str] = []
+
+    async def __call__(self, model: str, system: str, user: str, cap: int, budget: float) -> dict[str, Any]:
+        text = json.dumps([model, system, user, cap, budget], sort_keys=True, ensure_ascii=False)
+        self.prints.append(hashlib.sha256(text.encode("utf-8")).hexdigest())
+        return await super().__call__(model, system, user, cap, budget)
+
+
+def scrub(x: Any) -> Any:
+    """A summary without run ids, wall times and paths."""
+    if isinstance(x, dict):
+        return {k: scrub(v) for k, v in x.items() if k not in ("run_id", "wall_s") and not k.endswith(("path", "dir"))}
+    if isinstance(x, list):
+        return [scrub(v) for v in x]
+    return x
+
+
+def fingerprints() -> dict[str, list[str]]:
+    """Every provider call of every fake scenario that main drives, in call order, keyed by run id; and under
+    `<run id>:summary` the sha256 of that run's summary. Runs at $0 in a temp dir. Its own checks are not counted:
+    main counts the scenarios it drives."""
+    global Fake, run
+    got: dict[str, list[str]] = {}
+    real_fake, real_run, checks = Fake, run, CHECKS["ok"]
+
+    def traced(tmp: Path, src: Path, run_id: str, script: dict[str, list[str]], *args: Any,
+               **kwargs: Any) -> tuple[dict[str, Any], Fake]:
+        expect(run_id not in got, f"baseline: run id {run_id} is unique")
+        s, f = real_run(tmp, src, run_id, script, *args, **kwargs)
+        assert isinstance(f, Recording)
+        got[run_id] = f.prints
+        digest = hashlib.sha256(json.dumps(scrub(s), sort_keys=True, ensure_ascii=False).encode("utf-8"))
+        got[f"{run_id}:summary"] = [digest.hexdigest()]
+        return s, f
+
+    Fake, run = Recording, traced
+    try:
+        with tempfile.TemporaryDirectory(prefix="prereq-cost-base-") as t:
+            tmp = Path(t)
+            src = tmp / "source"
+            synthetic_source(src)
+            scenarios(tmp, src)
+            remeasure_cases(tmp, src)
+    finally:
+        Fake, run, CHECKS["ok"] = real_fake, real_run, checks
+    return got
+
+
 def main() -> None:
+    if "--write-baseline" in sys.argv:
+        BASELINE.write_text(json.dumps(fingerprints(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps({"baseline_written": BASELINE.name}))
+        return
     with tempfile.TemporaryDirectory(prefix="prereq-cost-dry-") as t:
         tmp = Path(t)
         src = tmp / "source"
@@ -688,6 +751,12 @@ def main() -> None:
         remeasure_cases(tmp, src)
         summaries = list((tmp / "results").glob("*/summary.json"))
         n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
+    expect(BASELINE.exists(), "dryrun_baseline.json is missing: run dryrun.py --write-baseline")
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
+    got = fingerprints()
+    expect(set(got) == set(baseline), "baseline: the scenario set matches dryrun_baseline.json")
+    for key in sorted(baseline):
+        expect(got[key] == baseline[key], f"baseline: {key} changed (provider call or summary)")
     print(json.dumps({"dry_run": "PASS", "checks": CHECKS["ok"], "fake_runs": len(summaries),
                       "fake_model_calls": n_calls, "rule_mutations": n_rules, "fuzz_rounds": n_fuzz,
                       "network": False, "keychain": False, "spend_usd": 0}))
