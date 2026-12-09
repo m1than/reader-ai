@@ -29,6 +29,7 @@ import secrets
 import subprocess
 import sys
 import time
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +54,17 @@ SEARCH_SLACK_S = 300
 SAMPLE = 20  # summary trace ids opened against MLflow
 VEC_OBS_2 = HERE.parents[2] / "spec" / "fixtures" / "SRV-OBS" / "cli-span-keys.yaml"
 CHAIN = ("job tutor.answer", "agent.call", "claude_code.interaction", "claude_code.llm_request")
+VEC_OBS_4 = HERE.parents[2] / "spec" / "fixtures" / "SRV-OBS" / "analytics.yaml"
 OURS_RESOURCE = {"service.name", "service.version"}  # FR-OBS-1's resource on our spans
+
+
+def unknown_trace_tags(
+    tag_keys: Iterable[str], resource_keys: Iterable[str], ours_resource: Iterable[str], trace_tags: Iterable[str]
+) -> set[str]:
+    """The trace tags that are none of: an MLflow tag (`mlflow.` prefix), a VEC-OBS-2 resource key, a FR-OBS-1
+    resource key or a VEC-OBS-4 trace tag (FR-OBS-12 d)."""
+    allowed = {*resource_keys, *ours_resource, *trace_tags}
+    return {k for k in tag_keys if not k.startswith("mlflow.")} - allowed
 BLOCKED = (
     "/v1/traces",
     "/V1/traces",
@@ -263,10 +274,10 @@ def credit_checks(c: httpx.Client, owner: str) -> None:
         extra |= {k for k in _keys(s.get("attributes")) if not k.startswith("mlflow.")} - allowed
     rep(not extra, "credit: the CLI's span attribute keys are in VEC-OBS-2", ",".join(sorted(extra)[:10]))
     tags = _keys((trace["trace"].get("trace_info") or {}).get("tags") or {})
-    resource = {k for k in tags if not k.startswith("mlflow.")}
-    unknown = resource - set(vec["resource_keys"]) - OURS_RESOURCE
-    # MLflow keeps resource attributes as trace tags; the CLI's and FR-OBS-1's resource keys are the only ones allowed.
-    rep(not unknown, "credit: the trace's resource keys are VEC-OBS-2's or FR-OBS-1's", ",".join(sorted(unknown)))
+    tag_vec = YAML(typ="safe").load(VEC_OBS_4.read_text(encoding="utf-8"))
+    unknown = unknown_trace_tags(tags, vec["resource_keys"], OURS_RESOURCE, tag_vec["trace_tags"])
+    rep(not unknown, "credit: the trace's tags are VEC-OBS-4 trace tags or VEC-OBS-2/FR-OBS-1 resource keys",
+        ",".join(sorted(unknown)))
     rep(canary not in json.dumps(trace), "credit: the canary is absent from the trace JSON")
     # FR-OBS-12 (e): the job.session marker made the lesson the trace's session, not the CLI's own session id.
     meta = (trace["trace"].get("trace_info") or {}).get("trace_metadata") or {}
