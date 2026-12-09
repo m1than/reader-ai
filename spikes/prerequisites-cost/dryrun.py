@@ -996,7 +996,7 @@ def measure_revise_cases(tmp: Path, src: Path) -> None:
     expect(r_on["total_cost_usd"] == r_off["total_cost_usd"], "mr04r a refused call spends nothing")
     # 5. A10: on the 0-loop run, the filtered summary gives the formula's loop floor; the unfiltered one counts a loop
     filt = copy.deepcopy(on)
-    filt["calls"] = [c for c in on["calls"] if not c.get("measure_only")]
+    filt["calls"] = [c for c in on["calls"] if not (c["stage"] == "revise" and c.get("measure_only"))]
     expect(evaluate.components(filt)["loop"] == 1.66 and not evaluate.components(filt)["loop_measured"]
            and evaluate.components(filt)["first_pass"] == evaluate.components(off)["first_pass"],
            "A10 filtered: loop 1.66, first pass unchanged")
@@ -1006,6 +1006,13 @@ def measure_revise_cases(tmp: Path, src: Path) -> None:
     nr, _ = run(tmp / "noreview", src, "mr", {**base, "adversarial_review": ["truncated"]}, measure=True)
     expect(nr["unmeasured"] == ["adversarial_review:truncated", "revise:no_review"] and stages(nr)[-1] == "prerequisites"
            and nr["controls"] == {"measure_revise": True}, "mr06 no valid review: revise:no_review, not attempted")
+    # 7. a truncated draft (no notebook): nothing to revise, recorded; the control holds and the run stays measured
+    t_on, _ = run(tmp / "t-on", src, "mr", {"draft": ["truncated"]}, measure=True)
+    t_off, _ = run(tmp / "t-off", src, "mr", {"draft": ["truncated"]})
+    expect(t_on["controls"] == {"measure_revise": True} and t_on["unmeasured"] == ["revise:no_notebook"]
+           and stages(t_on) == ["draft"], "mr07 a truncated draft: revise:no_notebook, the control holds")
+    expect((t_on["stop"], t_on["status"]) == (t_off["stop"], t_off["status"]) == ("truncated", "measured"),
+           "mr07 stop and status equal the run without the key")
 
 
 def diagram_b7_cases(tmp: Path, src: Path) -> None:

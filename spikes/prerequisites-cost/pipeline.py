@@ -233,15 +233,18 @@ class Run:
             self.fact_reports.append((self.nb_sha(nb), R.edge_verdicts(raw, self.aliases)))
 
     def controls(self, stop: str | None, unmeasured: list[str]) -> dict[str, bool]:
-        """Every enabled key's control: each holds when the prompt says what the key asks for. The one place that
-        writes summary["controls"]; a key adds its entry here."""
+        """Every enabled key's control, the one place that writes summary["controls"]; a key adds its entry here.
+        `diagram_request` holds when the draft prompt asks for the cfg's diagram count. `measure_revise` holds when the
+        harness made its measure-only revise call attempt (a refusal included), or the run needed none: the stop is
+        not a measured one, a loop's revise ran, or the revise had no review or no notebook to start from (recorded in
+        `unmeasured`). A run that stays measured therefore never fails this control for a money or provider outcome."""
         out: dict[str, bool] = {}
         if self.diagrams:
             out["diagram_request"] = f"Write exactly {self.diagrams} diagrams." in self.instructions["draft"]
-        if self.measure_revise:  # unit 04b: holds when the run needed no measurement, or the harness asked for it
+        if self.measure_revise:  # unit 04b: see the docstring's measure_revise entry
             ran = any(c["stage"] == "revise" and not c.get("measure_only") for c in self.calls)
-            out["measure_revise"] = (stop not in MEASURE_AFTER or ran or self.measure_attempted
-                                     or "revise:no_review" in unmeasured)
+            not_applicable = any(u in unmeasured for u in ("revise:no_review", "revise:no_notebook"))
+            out["measure_revise"] = stop not in MEASURE_AFTER or ran or self.measure_attempted or not_applicable
         return out
 
     def diagram_block(self, nb: dict[str, Any] | None) -> dict[str, Any]:
@@ -418,6 +421,8 @@ class Run:
                         unmeasured.append(f"prerequisites:{s.code}")
             if self.measure_revise and stop in MEASURE_AFTER:  # unit 04b: the last call of the run
                 await self.measure_revise_call(nb, n, unmeasured)
+        if self.measure_revise and nb is None and stop in MEASURE_AFTER:  # unit 04b: no notebook, nothing to revise
+            unmeasured.append("revise:no_notebook")
         final: dict[str, Any] = {}
         if nb is not None:
             fails = self.rules(nb, strips)
