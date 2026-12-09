@@ -1,7 +1,6 @@
 # Spike: mission-cost (ADR-0046 Decision 9)
 
-Pre-registered 2026-12-09, in the commit that adds this directory (`spikes(mission-cost): pre-registration, runner,
-evaluator`), before any run. Tag `mission-cost-2026-12-09` (prereg.json).
+Pre-registered 2026-12-09, commit 6bc6a225, before any run. Tag `mission-cost-2026-12-09` (prereg.json).
 
 ## Question
 With the owner's mission in the drafter's input and L02's A1 far cases forced onto the mission surface
@@ -36,7 +35,10 @@ revisions.
 ## Deviation: the harness tree (2026-12-09, coordinator)
 The plan bound mission-cost to principle-pair-retest's harness (a9dd5a41…). After that spike ran, the harness gained
 the reviewed usage_missing fix (a587097, 0705a452; investigator + deep-reviewer Opus approve): it changes only rows
-whose provider result is error_max_budget_usd with all-zero usage, and dryrun_baseline.json is byte-identical.
+whose provider result is error_max_budget_usd with all-zero usage, and dryrun_baseline.json is byte-identical. On
+such rows the evaluators leave rule 2 undecided when the harness marks `truncation_unknown`, and judge rule 3 on the
+cost bound; here that means a budget stop with zero usage on a draft or revise call leaves line 2 undecided, where
+before the fix it would have been read as 0 tokens.
 mission-cost therefore runs on the harness diagram-cost was approved on (a403cb42…), checked through
 `same_harness_as: V.spike.diagram-cost`; its compile configuration is principle-pair-retest's.
 

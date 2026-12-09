@@ -2878,7 +2878,13 @@ tasks:
       needs: [V.owner.adr-0046, V.spike.principle-pair-retest],
       what: "ADR-0046 Decision 9: one L02 run with A11 mission far cases forced to the mission surface, after
         principle-pair-cost; $8 cap; needs budget.live_runs_usd raised (caps $16 + $1 + $8 = $25 against $23.32 left);
-        the owner's mission text and far cases stay out of the repository" }
+        the owner's mission text and far cases stay out of the repository",
+      approved_tree: 9c8d025db0364b84b9f9fa2a8dd032de7ad3748c31800baa4293a089eb741566,
+      approved_harness_tree: a403cb4249f5d18354fff88185990a540c63dfb3df62db13ecfde983b1ea3ff5,
+      review: "pre-registration spikes/mission-cost (6bc6a225): deep-reviewer (Opus) round 1 approve 2026-12-09, no
+        blocking; coordinator deviation same_harness_as V.spike.diagram-cost (the harness gained the reviewed
+        usage_missing fix after principle-pair-retest ran) judged acceptable. Waits for the owner's mission file
+        ~/reader-live/mission.md (paid_followups_confirm (5)) and, after the run, the owner's G2 flags" }
   - { id: V.learning-skills, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
       branch: V/learning-skills,
       owner_decision: "2026-12-04, confirm round 3 (docs/decisions/2026-12-04-owner-confirm-3.md): ADR-0044 accepted
