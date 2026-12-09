@@ -141,7 +141,9 @@ async def test_worker_start_rows_and_their_pruning(pg: Any, monkeypatch: pytest.
         async with engine.connect() as conn:
             rows = (await conn.execute(text("SELECT started_at, enabled FROM obs_tracing ORDER BY 1"))).all()
         assert [r.enabled for r in rows] == [True, False]
-        assert all(before <= r.started_at <= after for r in rows)  # the database clock at the start
+        # The database clock at the start; 2 s for the skew between the database container's clock and the host's.
+        skew = timedelta(seconds=2)
+        assert all(before - skew <= r.started_at <= after + skew for r in rows)
         # FR-OBS-15's obs.prompts enqueue rides the same hook (tested in test_retention.py).
         assert [e for e in enqueued if e[0] == "obs.retention"] == [("obs.retention", {"day": "2026-11-24"})] * 2
         # Pruning keeps every start after the cutoff and the latest one before it.
