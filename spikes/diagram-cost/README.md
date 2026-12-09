@@ -1,6 +1,6 @@
 # Spike: diagram-cost (ADR-0047 Decision 2)
 
-Pre-registered 2026-12-09, commit <sha>, before any run. Tag `diagram-cost-2026-12-09` (prereg.json).
+Pre-registered 2026-12-09, commit dd22c4757797c3e7d2f1a65a053436154035a5c9, before any run. Tag `diagram-cost-2026-12-09` (prereg.json).
 
 ## Question
 Can the drafter write diagrams within ADR-0041's cost formula and the notebook-stage output cap, with edge claims
