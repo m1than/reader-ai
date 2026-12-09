@@ -215,7 +215,7 @@ else
 fi
 
 section "Not automated here (gap lines; exit items of stage 6)"
-gap "friction NFR: from opening the app to the first study action in at most 2 interactions and 10 s on the live stack: the first study action posts a habit entry, a study write (--with-study-write); the stub-API form runs in e2e/web/session/friction.spec.ts (NFR-SESSION-1, -2)"
+gap "friction NFR: from opening the app to the first study action in at most 2 interactions and 10 s on the live stack: this script has no live leg (--with-study-write does not add one); WEB-SESSION NFR-SESSION-2's live leg is e2e/live/session.sh, run on its own, which drives the lab path and writes a habit entry; the stub-API form runs in e2e/web/session/friction.spec.ts"
 gap "a missed day: started_on in the past, the next plan is two_minute and Telegram sends the cue: needs a DB write and sends a real Telegram message, owner-run only (the rule is VEC-HABIT-1 offline)"
 
 if ((LIVE_FAIL == 0)); then echo "STAGE 6: PASS"; else echo "STAGE 6: FAIL"; fi

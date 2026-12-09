@@ -194,6 +194,10 @@ FIND_RAW="$(mcp_call "$READ_TOKEN" find "$(jq -cn --arg q "$FIND_QUERY" '{query:
 printf '  INFO MCP find round trip: %s s (record for stage 9)\n' "$(($(date +%s) - T0))"
 FIND_CODE="$(code_of "$FIND_RAW")"
 FIND_BODY="$(body_of "$FIND_RAW")"
+printf '  INFO MCP find degraded=%s judge_skip=%s cards=%s\n' \
+  "$(jq -r '.result.structuredContent.degraded // "n/a"' <<<"$FIND_BODY" 2>/dev/null || echo n/a)" \
+  "$(jq -r '.result.structuredContent.judge_skip // "n/a"' <<<"$FIND_BODY" 2>/dev/null || echo n/a)" \
+  "$(jq -r '.result.structuredContent.cards | length' <<<"$FIND_BODY" 2>/dev/null || echo n/a)"
 # brain_map with the same token: the sources' licenses (SRV-MCP FR-MCP-5 a), so a card can be judged against INV-MCP-1 (a).
 MAP_RAW="$(mcp_call "$READ_TOKEN" brain_map '{}' || true)"
 MAP_BODY="$(body_of "$MAP_RAW")"
