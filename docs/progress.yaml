@@ -2871,7 +2871,7 @@ tasks:
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
         cap and order; focus shares 10/30/60%; decides O1 (tie-break) vs O2 (second key)" }
   - { id: V.spike.mission-cost, stage: V, kind: spike, status: todo,
-      needs: [V.owner.adr-0046, V.spike.principle-pair-cost],
+      needs: [V.owner.adr-0046, V.spike.principle-pair-retest],
       what: "ADR-0046 Decision 9: one L02 run with A11 mission far cases forced to the mission surface, after
         principle-pair-cost; $8 cap; needs budget.live_runs_usd raised (caps $16 + $1 + $8 = $25 against $23.32 left);
         the owner's mission text and far cases stay out of the repository" }
@@ -2942,6 +2942,9 @@ tasks:
         draft prose, or smaller lessons; then a new dated pre-registration if A1 is to be re-tested. Also for SRV-AGENT:
         the recovered call reported output_tokens 32,000 while its cost covered a second request (FR-AGENT-9 assumes
         summed usage), observed once" }
+  - { id: V.spike.principle-pair-retest, stage: V, kind: spike, status: todo, needs: [V.spike.prerequisites-cost],
+      what: "ADR-0044 D8 re-test after the FAIL of 2026-12-05: two L02 runs, A1 on (4 concepts), draft and revise at
+        64,000, measurement-only revise; spikes/principle-pair-retest/README.md; principle_pair_cost_by_agent ($16)" }
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
       branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
