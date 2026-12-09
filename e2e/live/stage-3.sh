@@ -65,22 +65,30 @@ ingest_time() {   # slice.sh removes ingest.json before each run, so a file here
 }
 ingest_time
 
+# The roadmap's "SSE shows progress to material.ingested" is `ingest.upload_state` (SRV-INGEST FR-INGEST-52), which ends at
+# `received`; no `material.ingested` kind exists (phase C 2026-12-09). The head of the owner's events is read before the
+# upload child runs (a stream's first `id: <start>` line, FR-EVENTS-44), and the stream is replayed from that head after
+# it, so only this run's upload events count, with no upload of its own here.
+trap close_session EXIT
+open_session || true
+sse_get() {   # sse_get SECONDS FILE LAST_EVENT_ID; curl exits 28 at --max-time: the normal end of a stream
+  curl -sS -k -N --max-time "$1" -H "Last-Event-ID: $3" -o "$2" \
+    -K <(printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$SESSION") "$READER_URL/api/events" 2>/dev/null || true
+}
+sse_get 3 "$OUT/sse-head.txt" 99999999999999999
+EVENTS_HEAD="$(sed -n 's/^id: \([0-9][0-9]*\)$/\1/p' "$OUT/sse-head.txt" | head -n 1)"   # a Last-Event-ID above the head resumes at the head
+
 section "Upload (SRV-INGEST uploads, WEB-IMPORT; e2e/live/upload.sh)"
 child upload "$OUT/upload.log" bash "$ROOT/e2e/live/upload.sh" --config "$CONFIG" --out "$OUT/upload" --project "$PROJECT"
 
-# The roadmap's "SSE shows progress to material.ingested" is `ingest.upload_state` (SRV-INGEST FR-INGEST-52), which ends at
-# `received`; no `material.ingested` kind exists (phase C 2026-12-09). The owner's events replay from the start of the log
-# (Last-Event-ID 0), so the uploads the child above just ran are read back over SSE, with no upload of its own here.
 section "Ingestion progress over SSE (SRV-EVENTS FR-EVENTS-44, SRV-INGEST FR-INGEST-52)"
-trap close_session EXIT
-open_session || true
 sse_upload_progress() {
   local file="$OUT/sse-upload-state.txt"
-  curl -sS -k -N --max-time 6 -H 'Last-Event-ID: 0' -o "$file" \
-    -K <(printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$SESSION") "$READER_URL/api/events" || true
+  [[ -n "$EVENTS_HEAD" ]] || { echo "no stream head read before the upload"; return 1; }
+  sse_get 6 "$file" "$EVENTS_HEAD"
   grep -q '^event: ingest.upload_state$' "$file" && grep -q '"state":"received"' "$file"
 }
-check "SSE replays ingest.upload_state events up to state received (GET /api/events, Last-Event-ID 0)" sse_upload_progress
+check "SSE replays this run's ingest.upload_state events up to state received (GET /api/events after the head)" sse_upload_progress
 
 if ((LIVE_FAIL == 0)); then echo "STAGE 3: PASS"; else echo "STAGE 3: FAIL"; fi
 summary
