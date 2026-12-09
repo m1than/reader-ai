@@ -1,6 +1,6 @@
 # Spike: principle-pair-retest (ADR-0044 Decision 8, re-test)
 
-Pre-registered 2026-12-09, commit <sha>, before any run. Tag `pp-retest-2026-12-09` (prereg.json).
+Pre-registered 2026-12-09, commit 0dbb2d51cfcf57b474eace8ca9fc8ff7a455fe7f, before any run. Tag `pp-retest-2026-12-09` (prereg.json).
 
 ## Question
 This re-test stands in for `principle-pair-cost` in ADR-0044's Gates and ADR-0046 D9 under
