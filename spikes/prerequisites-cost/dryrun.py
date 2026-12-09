@@ -1175,6 +1175,30 @@ def mission_cases(tmp: Path, src: Path) -> None:
     expect({"calls.jsonl", "steps.jsonl", "summary.json"} <= names, "ms06 the privacy grep covered calls, steps and summary")
 
 
+# ---------------------------------------------------------------- the A1 control (unit 06, B5)
+
+def a1_control_cases(tmp: Path, src: Path) -> None:
+    """controls.a1_instruction exists only when cfg `a1` is true (the key absent or false keeps the baseline's
+    summaries). It depends on the harness alone: cfg a1 on, 4 concepts, the A1 block in the draft prompt. It holds
+    whatever the model drafts; the planned count is judged by rule 4 only, never by this control (B5)."""
+    base = {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["ok"]}
+    for name, draft in (("valid", "ok"), ("bad", "bad_nb"), ("pair", "pair")):
+        cfg = config(src, f"a1-{name}")
+        cfg["a1"] = True
+        s = asyncio.run(pipeline.compile_lesson(cfg, Fake({**base, "draft": [draft]}, a1=True),
+                                                tmp / "results" / f"a1-{name}", tmp / "text" / f"a1-{name}"))
+        expect(s["controls"]["a1_instruction"] is True,
+               f"a1 control: a1 on holds whatever the model drafts ({name})")
+    cfg = config(src, "a1-off")
+    cfg["a1"] = False
+    off = asyncio.run(pipeline.compile_lesson(cfg, Fake(base, a1=False), tmp / "results" / "a1-off",
+                                              tmp / "text" / "a1-off"))
+    expect("a1_instruction" not in (off.get("controls") or {}),
+           "a1 control: cfg a1 off writes no a1_instruction entry")
+    absent, _ = run(tmp / "a1-absent", src, "a1-absent", base)
+    expect("a1_instruction" not in (absent.get("controls") or {}), "a1 control: the key absent writes none")
+
+
 # ---------------------------------------------------------------- the harness baseline (review A12)
 
 BASELINE = Path(__file__).with_name("dryrun_baseline.json")
@@ -1254,7 +1278,8 @@ def main() -> None:
         diagram_b7_cases(tmp, src)
         measure_revise_cases(tmp, src)
         mission_cases(tmp, src)
-        summaries = list((tmp / "results").glob("*/summary.json"))
+        a1_control_cases(tmp, src)
+        summaries =list((tmp / "results").glob("*/summary.json"))
         n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
     expect(BASELINE.exists(), "dryrun_baseline.json is missing: run dryrun.py --write-baseline")
     baseline = json.loads(BASELINE.read_text(encoding="utf-8"))

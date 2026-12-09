@@ -258,7 +258,9 @@ class Run:
         not a measured one, a loop's revise ran, or the revise had no review or no notebook to start from (recorded in
         `unmeasured`). A run that stays measured therefore never fails this control for a money or provider outcome.
         `mission_sent` holds when the mission has bytes and every draft and revise input held it; `far_case_on_mission`
-        holds when `far` (far_counts of the final M') has at least one far case and all of them are on the mission."""
+        holds when `far` (far_counts of the final M') has at least one far case and all of them are on the mission.
+        `a1_instruction` (unit 06, B5) exists only when cfg `a1` is true: it holds when A1 is on with 4 concepts and the
+        A1 block is in the draft prompt. It reads the harness alone, never the drafted teaches (rule 4 judges those)."""
         out: dict[str, bool] = {}
         if self.diagrams:
             out["diagram_request"] = f"Write exactly {self.diagrams} diagrams." in self.instructions["draft"]
@@ -266,6 +268,9 @@ class Run:
             ran = any(c["stage"] == "revise" and not c.get("measure_only") for c in self.calls)
             not_applicable = any(u in unmeasured for u in ("revise:no_review", "revise:no_notebook"))
             out["measure_revise"] = stop not in MEASURE_AFTER or ran or self.measure_attempted or not_applicable
+        if self.cfg.get("a1") is True:  # unit 06 (B5): the A1 control, on the harness alone (see the docstring)
+            block = self.plan is not None and prompts.a1(self.plan, bool(self.mission_part)) in self.instructions["draft"]
+            out["a1_instruction"] = self.a1 and self.policy.get("max_concepts", R.A1_MAX_CONCEPTS) == 4 and block
         if self.mission_part:  # unit 04 (ADR-0046 D5, A11): see the docstring
             total, on = far
             sent = [c.get("mission_sent") is True for c in self.calls if c["stage"] in ("draft", "revise")]
