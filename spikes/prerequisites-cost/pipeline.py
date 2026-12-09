@@ -159,20 +159,29 @@ class Run:
             cost = bound if res.get("cost") is None else float(res["cost"])
             self.spent += cost
             out = int(usage.get("output_tokens") or 0)
+            # A budget stop (error_max_budget_usd) can return a complete answer with all-zero usage and a real cost
+            # (principle-pair-retest seq 6). Then the output count is unknown, and the cost bounds it: every output
+            # token is paid at the output price and the input costs are added on top, so out_max is an upper bound.
+            usage_missing = float(res.get("cost") or 0) > 0 and not any(
+                usage.get(k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
+                                       "output_tokens"))
+            out_max = math.floor(cost * 1e6 / self.prices[model]["output"]) if usage_missing else out
             # A recovery shows as summed output >= the cap (the result's usage sums every request, FR-AGENT-9), so a
-            # budget-stopped recovery is caught here. The assistant-message count is not evidence: the CLI emits one
-            # message per content block (thinking, text).
-            truncated = out >= cap or res.get("stop_reason") == "max_tokens"
+            # budget-stopped recovery is caught by out_max >= cap as before.
+            truncated = out_max >= cap or res.get("stop_reason") == "max_tokens"
             text = res.get("text") or ""
             (self.text / f"{self.seq:02d}-{stage}.json").write_text(text, encoding="utf-8")
             row = {"seq": self.seq, "stage": stage, "inv": self.inv, "loop": self.loop, "attempt": attempt,
                    "model": model, "max_output_tokens": cap, "reserve_usd": round(r, 4), "max_budget_usd": budget,
                    "bound_usd": bound, "total_cost_usd": round(cost, 6), "cost_assumed": assumed, "usage": usage,
-                   "output_tokens": out, "thinking_tokens": res.get("thinking_tokens"),
+                   "output_tokens": None if usage_missing else out,
+                   "thinking_tokens": None if usage_missing else res.get("thinking_tokens"),
                    "stop_reason": res.get("stop_reason"), "subtype": res.get("subtype"),
                    "is_error": res.get("is_error"), "num_turns": res.get("num_turns"),
                    "assistant_messages": res.get("assistant_messages"), "wall_s": res.get("wall_s"),
                    "output_chars": len(text), "truncated": truncated, "spent_run": round(self.spent, 6)}
+            if usage_missing:  # written only on these rows: every other row keeps the baseline's keys
+                row |= {"usage_missing": True, "output_tokens_max": out_max}
             if self.mission_part and stage in ("draft", "revise"):  # unit 04: the control's evidence, per call
                 row["mission_sent"] = "mission" in user
             self.calls.append(row)

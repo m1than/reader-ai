@@ -165,6 +165,29 @@ def main() -> None:
         expect(verdict["task_outcome"] == "pass" and [r["outcome"] for r in verdict["runs"]] == ["pass", "pass", "void"],
                "case 7: main gives task pass with the control-void run listed as void")
 
+    # 8. a budget stop with all-zero usage (usage_missing, prerequisites-cost pipeline.py): the cost bound is judged,
+    # a count of 0 is never made, and the reported lists leave the row out
+    def zero_usage(row: dict[str, Any], bound: int) -> dict[str, Any]:
+        return {**row, "usage_missing": True, "output_tokens": None, "thinking_tokens": None, "output_tokens_max": bound}
+
+    rev8 = zero_loop_calls()
+    rev8[4] = zero_usage(rev8[4], 30000)  # PARTS_FITS: the 30,000 bound extrapolates to 30,000 (fits)
+    s8a = summary("R8a", rev8)
+    expect(E.run_checks(s8a, 0.5)["extrapolation_fits"] is True and E.run_checks(s8a, 0.5)["no_notebook_truncation"]
+           is True, "case 8: a zero-usage revise is judged on its bound (30,000 fits, not truncated)")
+    rep8a = E.report(s8a, 0.5)
+    expect(rep8a["a1_tokens_per_concept"] == [] and rep8a["notebook_output_max"] == 20000,
+           "case 8: the zero-usage revise is left out of the reported lists; the draft's 20,000 is the max")
+    rev8b = zero_loop_calls()
+    rev8b[4] = {**zero_usage(rev8b[4], 30000), "parts": PARTS_OVER}  # the bound extrapolates to 75,000: over 64,000
+    s8b = summary("R8b", rev8b)
+    expect(E.run_checks(s8b, 0.5)["extrapolation_fits"] is False and E.run_outcome(s8b, [s8b]) == "fail",
+           "case 8b: rule 3 fails on the bound (30,000 bound extrapolates to 75,000)")
+    draft8 = zero_loop_calls()
+    draft8[0] = zero_usage(draft8[0], BIG)  # a bound that reaches the cap is not below it: rule 2 fails
+    expect(E.run_checks(summary("R8c", draft8), 0.5)["no_notebook_truncation"] is False,
+           "case 8c: a zero-usage notebook call whose bound reaches the cap fails rule 2")
+
     print(json.dumps({"dry_run": "PASS", "checks": CHECKS["ok"], "network": False, "keychain": False,
                       "spend_usd": 0}))
 

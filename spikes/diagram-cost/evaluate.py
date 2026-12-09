@@ -90,8 +90,8 @@ def run_checks(s: dict[str, Any], p_max: float | None) -> dict[str, bool | None]
     cap = s["notebook_cap"]
     formula = _formula(H.components(strip_measure(s)), p_max)
     notebook = [c for c in s["calls"] if c["stage"] in H.NOTEBOOK]  # unfiltered (A10)
-    truncation_free = all(not c["truncated"] and c.get("outcome") != "truncated" and c["output_tokens"] < cap
-                          for c in notebook)
+    truncation_free = all(not c["truncated"] and c.get("outcome") != "truncated" and H.output_bound(c) < cap
+                          for c in notebook)  # a usage_missing call is judged on its cost bound (H.output_bound)
     dg = s.get("diagrams") or {}
     return {
         "stop_completes": s["stop"] not in H.FAILED_STOPS,
@@ -152,7 +152,8 @@ def report(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
     share = 0.0
     for c in s["calls"]:
         p = c.get("parts")
-        if c["stage"] in H.NOTEBOOK and c.get("outcome") == "ok" and p and p.get("total"):
+        # a usage_missing call is left out: its bound is not a count, so it adds no tokens to the share
+        if c["stage"] in H.NOTEBOOK and c.get("outcome") == "ok" and p and p.get("total") and not c.get("usage_missing"):
             thinking = c.get("thinking_tokens")
             text = int(c["output_tokens"]) - (int(thinking) if isinstance(thinking, int) else 0)
             share += text * p.get("diagrams", 0) / p["total"]

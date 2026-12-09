@@ -74,22 +74,30 @@ def components(s: dict[str, Any]) -> dict[str, Any]:
             "prerequisites": pre[0]["usd"] if pre and pre[0]["ok"] else None}
 
 
+def output_bound(call: dict[str, Any]) -> int:
+    """The call's output tokens; on a usage_missing row (a budget stop with all-zero usage, pipeline.py) its upper bound
+    from the cost, output_tokens_max. Never 0 for a row whose usage is missing."""
+    return int(call["output_tokens_max"]) if call.get("usage_missing") else int(call["output_tokens"])
+
+
 def extrapolation(call: dict[str, Any]) -> dict[str, Any] | None:
     """ADR-0044 Decision 8's 10-concept extrapolation for one notebook-stage call, in the capped form of the owner's
     answer (at most 4 A1 concepts): out - A - I + 4 a + 10 i. A and I are the call's A1-cell and check-item tokens:
     their share of the notebook's compact JSON characters times the call's text tokens (output tokens minus thinking
-    tokens where reported); a = A / A1 concepts, i = I / taught concepts."""
+    tokens where reported); a = A / A1 concepts, i = I / taught concepts. A usage_missing call uses its bound."""
     p = call.get("parts")
     if not p or not p.get("total"):
         return None
-    out = int(call["output_tokens"])
+    out = output_bound(call)
     thinking = call.get("thinking_tokens")
     text_tokens = out - int(thinking) if isinstance(thinking, int) else out
     big_a, big_i = text_tokens * p["a1_cells"] / p["total"], text_tokens * p["items"] / p["total"]
     if p["a1_concepts"] == 0 or p["teaches"] == 0:
-        return {"seq": call["seq"], "stage": call["stage"], "measurable": False}
+        return {"seq": call["seq"], "stage": call["stage"], "measurable": False,
+                "usage_missing": bool(call.get("usage_missing"))}
     a, i = big_a / p["a1_concepts"], big_i / p["teaches"]
     return {"seq": call["seq"], "stage": call["stage"], "measurable": True, "output_tokens": out,
+            "usage_missing": bool(call.get("usage_missing")),
             "thinking_known": isinstance(thinking, int), "teaches": p["teaches"], "a1_concepts": p["a1_concepts"],
             "a1_tokens_per_concept": round(a), "item_tokens_per_concept": round(i),
             "extrapolated_10": round(out - big_a - big_i + min(A1_CAP, TEACHES_MAX) * a + TEACHES_MAX * i),
@@ -104,8 +112,9 @@ def run_verdict(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
         formula = round(comp["first_pass"] + LOOPS * comp["loop"] + p_max, 4)
     nb_calls = [c for c in s["calls"] if c["stage"] in NOTEBOOK]
     truncated = [c["seq"] for c in nb_calls if c["truncated"] or c.get("outcome") == "truncated"]
-    extra = [x for c in nb_calls if c.get("outcome") == "ok" and (x := extrapolation(c)) is not None]
-    judged = [x for x in extra if x["stage"] == "revise"]   # ADR-0044: "the measured revise output"
+    extra_all = [x for c in nb_calls if c.get("outcome") == "ok" and (x := extrapolation(c)) is not None]
+    judged = [x for x in extra_all if x["stage"] == "revise"]   # ADR-0044: "the measured revise output"; a bound judges
+    extra = [x for x in extra_all if not x["usage_missing"]]    # reported: a count only, never a bound
     fin = s.get("final") or {}
     failed_stop = s["stop"] in FAILED_STOPS
     checks = {
@@ -132,7 +141,8 @@ def run_verdict(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
             "principle_pair_cost": outcome(list(checks)) if a1 else "not_measured",
             # Reported, not judged: did the notebook stages fit their output cap (the headroom lever)?
             "headroom": {"notebook_cap": s.get("notebook_cap", OUT_CAP),
-                         "notebook_output_max": max((int(c["output_tokens"]) for c in nb_calls), default=None),
+                         "notebook_output_max": max((int(c["output_tokens"]) for c in nb_calls
+                                                     if not c.get("usage_missing")), default=None),
                          "notebook_thinking_max": max((c["thinking_tokens"] for c in nb_calls
                                                        if isinstance(c.get("thinking_tokens"), int)), default=None),
                          "truncated_calls": truncated},

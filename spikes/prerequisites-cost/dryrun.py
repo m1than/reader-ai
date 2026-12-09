@@ -98,7 +98,8 @@ def notebook(a1: bool = True) -> dict[str, Any]:
 class Fake:
     """Answers by stage (recognised from the system prompt's instructions); `script[stage]` is a list of behaviours
     consumed per call (the last repeats): ok | bad_nb | arms | unsupported | blocking | truncated | transient |
-    invalid | budget_flag | budget_flag_bad | budget_recovery | dear | hang."""
+    invalid | budget_flag | budget_flag_bad | budget_recovery | budget_zero_usage | dear | hang.
+    `extra` is added to the cost of dear, dear_edit and budget_zero_usage."""
 
     def __init__(self, script: dict[str, list[str]], extra: float = 0.0, thinking: int | None = 0,
                  a1: bool = True, dia: bool = False) -> None:
@@ -185,8 +186,10 @@ class Fake:
             text, is_error, subtype = "", True, "error_during_execution"
         if how == "invalid":
             text = "not json"
-        if how in ("budget_flag", "budget_flag_bad", "budget_recovery"):
+        if how in ("budget_flag", "budget_flag_bad", "budget_recovery", "budget_zero_usage"):
             is_error, subtype = True, "error_max_budget_usd"
+        if how == "budget_zero_usage":  # the CLI's budget stop as measured: a complete answer, two messages, zero usage
+            messages = 2
         if how in ("budget_flag_bad", "budget_recovery"):
             text = text[: len(text) // 2]
         if how == "budget_flag_bad":
@@ -199,10 +202,12 @@ class Fake:
         p = PRICES[model]
         in_tokens = math.ceil((len(system) + len(user)) / 2.5)
         cost = (in_tokens * p["cache_write_1h"] + out_tokens * p["output"]) / 1e6
-        if how in ("dear", "dear_edit"):
+        if how in ("dear", "dear_edit", "budget_zero_usage"):
             cost += self.extra
-        return {"text": text, "usage": {"input_tokens": 3, "cache_creation_input_tokens": in_tokens,
-                                        "output_tokens": out_tokens}, "cost": round(cost, 6), "stop_reason": stop,
+        usage = ({"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+                  "output_tokens": 0, "inference_geo": ""} if how == "budget_zero_usage" else
+                 {"input_tokens": 3, "cache_creation_input_tokens": in_tokens, "output_tokens": out_tokens})
+        return {"text": text, "usage": usage, "cost": round(cost, 6), "stop_reason": stop,
                 "subtype": subtype, "is_error": is_error, "num_turns": 1, "assistant_messages": messages,
                 "thinking_tokens": self.thinking, "wall_s": 0.0}
 
@@ -1217,6 +1222,44 @@ class Recording(Fake):
         return await super().__call__(model, system, user, cap, budget)
 
 
+# ---------------------------------------------------------------- a budget stop with all-zero usage
+
+def budget_zero_cases(tmp: Path, src: Path) -> None:
+    """A CLI budget stop (error_max_budget_usd) can return a complete answer, all-zero usage and a correct cost
+    (principle-pair-retest seq 6). The output count is then bounded by the cost: output_tokens_max = floor(cost / the
+    output price), and the row is not truncated unless that bound reaches the cap. Outside scenarios(): the fingerprint
+    baseline (dryrun_baseline.json) does not cover these runs, and no baseline key changes."""
+    E = evaluate
+    out_price = PRICES["claude-opus-5-5"]["output"]
+    # r19: a complete zero-usage revise is accepted; the row says the usage is missing and carries the bound
+    s, _ = run(tmp, src, "r19-zero-revise", {"draft": ["bad_nb"], "revise": ["budget_zero_usage"]})
+    rv = [c for c in s["calls"] if c["stage"] == "revise"]
+    expect(s["stop"] == "passed" and len(rv) == 1 and rv[0]["outcome"] == "ok",
+           "r19 a complete zero-usage revise is accepted")
+    row = rv[0]
+    expect(row.get("usage_missing") is True and row["output_tokens"] is None and row["thinking_tokens"] is None,
+           "r19 usage_missing: output and thinking tokens are not counted as 0")
+    expect(row["output_tokens_max"] == math.floor(row["total_cost_usd"] * 1e6 / out_price)
+           and 0 < row["output_tokens_max"] < row["max_output_tokens"] and row["truncated"] is False,
+           "r19 output_tokens_max = floor(cost x 1e6 / output price), below the cap: not truncated")
+    expect(not any(c.get("usage_missing") for c in s["calls"] if c is not row),
+           "r19 only the zero-usage row carries usage_missing")
+    v = E.run_verdict(s, 0.5)
+    expect(all(x["seq"] != row["seq"] for x in v["extrapolation"]) and v["headroom"]["notebook_output_max"] is not None
+           and v["headroom"]["notebook_output_max"] > 0 and v["checks"]["extrapolation_fits"] is True,
+           "r19 evaluator: no extrapolation entry for the zero-usage revise; its bound judges rule 3 and is reported")
+    # r20: the cost bound reaches the output cap of the revise (64,000 at 20 $/M): a truncation, the run stops
+    s, _ = run(tmp, src, "r20-zero-cap", {"draft": ["bad_nb"], "revise": ["budget_zero_usage"]}, extra=0.7)
+    row = next(c for c in s["calls"] if c["stage"] == "revise")
+    expect(row["usage_missing"] is True and row["output_tokens_max"] >= row["max_output_tokens"]
+           and row["truncated"] is True and s["stop"] == "truncated" and s["stop_stage"] == "revise",
+           "r20 a bound at the output cap is a truncation, and the run stops truncated")
+    v = E.run_verdict(s, 0.5)
+    expect(v["checks"]["no_notebook_truncation"] is False and row["seq"] in v["truncated_calls"],
+           "r20 evaluator: the bound at the cap fails rule 2")
+    print(json.dumps({"budget_zero_usage": "PASS"}))
+
+
 def scrub(x: Any) -> Any:
     """A summary without run ids, wall times and paths."""
     if isinstance(x, dict):
@@ -1279,6 +1322,7 @@ def main() -> None:
         measure_revise_cases(tmp, src)
         mission_cases(tmp, src)
         a1_control_cases(tmp, src)
+        budget_zero_cases(tmp, src)
         summaries =list((tmp / "results").glob("*/summary.json"))
         n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
     expect(BASELINE.exists(), "dryrun_baseline.json is missing: run dryrun.py --write-baseline")

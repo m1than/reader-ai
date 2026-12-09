@@ -68,8 +68,8 @@ def run_checks(s: dict[str, Any], p_max: float | None) -> dict[str, bool | None]
     fin = s.get("final") or {}
     formula = _formula(H.components(strip_measure(s)), p_max)
     notebook = [c for c in s["calls"] if c["stage"] in H.NOTEBOOK]  # unfiltered: measure-only calls included (A10)
-    truncation_free = all(not c["truncated"] and c.get("outcome") != "truncated" and c["output_tokens"] < cap
-                          for c in notebook)
+    truncation_free = all(not c["truncated"] and c.get("outcome") != "truncated" and H.output_bound(c) < cap
+                          for c in notebook)  # a usage_missing call is judged on its cost bound (H.output_bound)
     revise = [H.extrapolation(c) for c in s["calls"] if c["stage"] == "revise" and c.get("outcome") == "ok"]
     fits: bool | None
     if not revise:
@@ -128,8 +128,8 @@ def report(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
     the run's cost; the literal 10 (a + i) next to the capped form."""
     comp = H.components(strip_measure(s))
     fin = s.get("final") or {}
-    ext = [x for c in s["calls"] if c["stage"] in H.NOTEBOOK and c.get("outcome") == "ok"
-           if (x := H.extrapolation(c)) is not None]
+    ext = [x for c in s["calls"] if c["stage"] in H.NOTEBOOK and c.get("outcome") == "ok" and not c.get("usage_missing")
+           if (x := H.extrapolation(c)) is not None]  # reported lists: counts only, a bound row is left out
     return {"formula_usd": _formula(comp, p_max), "first_pass_usd": comp["first_pass"], "loop_usd": comp["loop"],
             "loop_measured": comp["loop_measured"], "prerequisites_usd": comp["prerequisites"], "p_max_usd": p_max,
             "teaches": (fin.get("parts") or {}).get("teaches"), "a1_concepts_planned": fin.get("a1_concepts_planned"),
@@ -138,8 +138,8 @@ def report(s: dict[str, Any], p_max: float | None) -> dict[str, Any]:
             "extrapolated_10_literal": [x["extrapolated_10_uncapped_a1"] for x in ext if x["measurable"]],
             "loops": s.get("loops"), "thinking_tokens_max": max(
                 (c["thinking_tokens"] for c in s["calls"] if isinstance(c.get("thinking_tokens"), int)), default=None),
-            "notebook_output_max": max((c["output_tokens"] for c in s["calls"] if c["stage"] in H.NOTEBOOK),
-                                       default=None), "total_cost_usd": s.get("total_cost_usd")}
+            "notebook_output_max": max((c["output_tokens"] for c in s["calls"]
+                                        if c["stage"] in H.NOTEBOOK and not c.get("usage_missing")), default=None), "total_cost_usd": s.get("total_cost_usd")}
 
 
 def main(results: Path) -> None:

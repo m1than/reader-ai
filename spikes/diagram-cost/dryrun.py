@@ -192,6 +192,22 @@ def main() -> None:
                                                                            "R12v": "void"},
                "case 12: main gives task pass, the gate note, and the control-void run listed as void")
 
+    # 13. a budget stop with all-zero usage (usage_missing, prerequisites-cost pipeline.py): rule 2 judges the cost
+    # bound, and tokens per diagram leaves the row out (a bound is not a count)
+    def zero_usage(row: dict[str, Any], bound: int) -> dict[str, Any]:
+        return {**row, "usage_missing": True, "output_tokens": None, "thinking_tokens": None, "output_tokens_max": bound}
+
+    draft13 = zero_loop_calls()
+    draft13[0] = zero_usage(draft13[0], BIG)  # a bound that reaches the 64,000 cap is not below it: rule 2 fails
+    expect(E.run_checks(summary("R13a", draft13), 0.5)["no_notebook_truncation"] is False,
+           "case 13: a zero-usage notebook call whose bound reaches the cap fails rule 2")
+    rev13 = zero_usage(call(5, "revise", 0.88, 5, loop=1, parts=PARTS), 30000)
+    s13 = summary("R13b", zero_loop_calls() + [rev13])
+    expect(E.run_checks(s13, 0.5)["no_notebook_truncation"] is True,
+           "case 13b: a zero-usage revise with a 30,000 bound is not a truncation")
+    expect(E.report(s13, 0.5)["tokens_per_diagram"] == 2000.0,
+           "case 13c: tokens per diagram leaves the zero-usage revise out: 2,000 as without it")
+
     print(json.dumps({"dry_run": "PASS", "checks": CHECKS["ok"], "network": False, "keychain": False,
                       "spend_usd": 0}))
 
