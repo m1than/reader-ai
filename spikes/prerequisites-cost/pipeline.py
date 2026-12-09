@@ -121,7 +121,7 @@ class Run:
     # -- one model stage ----------------------------------------------------------------------------------------
     async def stage(self, stage: str, user: dict[str, Any], after: list[str], nb_chars: int,
                     check: Callable[[Any], Any], measure_only: bool = False,
-                    tag: dict[str, Any] | None = None) -> tuple[Any, Any, dict[str, Any]]:
+                    tag: dict[str, Any] | None = None, final_measure: bool = False) -> tuple[Any, Any, dict[str, Any]]:
         """A model stage under the per-run cap. limit = cap - spent - the R of the stages still planned (`after`); the
         call is refused when limit < R; it runs with max_budget_usd = max(0.01, min(limit - R_rec, R)), so the CLI,
         which checks that value on every message, stops after the request that crosses it (that request costs at
@@ -182,6 +182,8 @@ class Run:
                     outcome = f"output_invalid: {type(e).__name__}"
             row["outcome"] = outcome
             row["measure_only"] = measure_only
+            if final_measure:  # ADR-0047 B7: unit 05's evaluate drops a non-ok one before it counts F
+                row["final_measure"] = True
             if outcome == "ok" and tag:  # a valid report's record (ADR-0047 D2; `tag` is None with the key absent)
                 row.update(tag)
             self.log(row)
@@ -381,21 +383,24 @@ class Run:
                     if s.code in ("void_provider", "stage_failed"):
                         stop, stop_stage = s.code, s.stage
                         break
-            if self.diagrams and stop in MEASURE_AFTER:
-                # ADR-0047 B7: rule 3 judges the final M'. A fact report on an earlier revision does not count, so a
-                # measurement-only fact_check runs on the final M' before prerequisites. Its stop is recorded in
-                # `unmeasured` and never changes the run's stop.
+            keys_final = R.claim_keys(nb)
+            if self.diagrams and stop in MEASURE_AFTER and any(k["cell"].startswith("diagram:") for k in keys_final):
+                # ADR-0047 B7: rule 3 judges the final M' and needs an edge claim on it. A fact report on an earlier
+                # revision does not count, so a measurement-only fact_check runs on the final M' before prerequisites.
+                # A stop it raises is recorded in `unmeasured`; a provider void or a stage_failed also stops the run,
+                # as the measurement-only checks above do.
                 if not any(sha == self.nb_sha(nb) for sha, _ in self.fact_reports):
-                    keys = R.claim_keys(nb)
                     try:
                         raw_f, rep, _ = await self.stage(
-                            "fact_check", {"notebook": self.compact(nb), "claims": keys}, ["prerequisites"], n,
-                            lambda x: R.check_fact_report(x, keys, self.aliases), measure_only=True,
-                            tag=self.fact_tag(nb))
+                            "fact_check", {"notebook": self.compact(nb), "claims": keys_final}, ["prerequisites"], n,
+                            lambda x: R.check_fact_report(x, keys_final, self.aliases), measure_only=True,
+                            tag=self.fact_tag(nb), final_measure=True)
                         self.judged(nb, raw_f)
                         self.step("fact_check_final_measurement_only", rep)
                     except Stop as s:
                         unmeasured.append(f"fact_check_final:{s.code}")
+                        if s.code in ("void_provider", "stage_failed"):
+                            stop, stop_stage = s.code, s.stage
             if stop in MEASURE_AFTER:
                 teaches = [c for c in nb["teaches"] if isinstance(c, str)] if isinstance(nb.get("teaches"), list) \
                     else []

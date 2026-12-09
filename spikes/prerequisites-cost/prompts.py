@@ -164,12 +164,16 @@ list `diagrams`: [{"id", "title", "nodes", "edges"}]. `id` is "dia:" followed by
 lesson.
 
 - `nodes`: 2-12 items {"id", "label", "concept"?, "cite"?}. A node `id` starts with a lowercase letter and continues with
-  lowercase letters, digits, `_` or `-`, at most 32 characters. `label` is one line.
+  lowercase letters, digits, `_` or `-`, at most 32 characters. A `label` is one line of at most 60 characters.
 - `edges`: 1-16 items {"id", "from", "to", "rel", "label"?, "cite"}. `from` and `to` are node ids of this diagram. `rel` is
   one of causes, part_of, produces, flows_to, contrasts. An edge never joins a node to itself; no two edges share (from,
-  to, rel); no two `contrasts` edges join the same two nodes in either direction.
+  to, rel); no two `contrasts` edges join the same two nodes in either direction. An edge `label` is one line of at most
+  40 characters.
+- A label has no control or invisible character, no backtick and no `%%`.
 - Every edge carries `cite`: {"span": "<alias>"}, the source block that states the relation. Each edge is a claim
-  "<from label> <rel> <to label>" that is judged against that block.
+  "<from label> <rel> <to label>" that is judged against that block. A node may carry a `cite` in the same form.
+- A diagram may carry "concept": one concept of teaches that it is about, and "blank": the node and edge ids that a
+  completion view hides. Both are optional.
 
 A cell shows at most one diagram: an `explain` or `tradeoff` cell may carry "diagram": "<diagram id>". No other cell
 carries one, and a diagram is shown by at most one cell.
@@ -200,7 +204,7 @@ def revise(plan: dict[str, object] | None, diagrams: int = 0) -> str:
     text = REVISE.format(graded=GRADED, a1=a1(plan) if plan else "",
                          pp_kind="`principle_pair` (below), " if plan else "")
     if diagrams:
-        text += f"\n\n{DIAGRAMS}\n\nKeep the diagrams; fix the ones a finding names; never add a fourth."
+        text += f"\n\n{DIAGRAMS}\n\nKeep the diagrams; fix the ones a finding names; never write more than {diagrams} diagrams."
     return text
 
 

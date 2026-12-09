@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,7 @@ DIAGRAM_ID_RE = re.compile(r"^dia:[A-Za-z0-9_-]{1,60}$")  # `dia:` and at most 6
 ELEMENT_ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")  # node and edge ids
 DIAGRAMS_MAX = 3
 NODES_MIN, NODES_MAX, EDGES_MIN, EDGES_MAX = 2, 12, 1, 16
+LABEL_MAX = {"node": 60, "edge": 40}  # characters of one line (ADR-0047 D2, chosen)
 GRAPH_PER_CONCEPT_MAX, GRAPH_PER_LESSON_MAX = 1, 2
 DIAGRAM_RULES = frozenset({
     "diagram_schema", "diagram_count", "diagram_id_dup", "node_count", "edge_count", "edge_rel", "edge_self_loop",
@@ -136,21 +138,30 @@ def build_notebook(raw: Any, aliases: dict[str, int], diagrams: bool = False
 
 
 def _strip_diagram_cites(diagrams: list[Any], aliases: dict[str, int]) -> tuple[int, list[dict[str, Any]]]:
-    """An edge cite whose span is not a known alias is removed; returns (edges before stripping, strip list)."""
+    """A node or edge cite whose span is not a known alias is removed, as a claim's cite is (FR-PIPELINE-7); returns
+    (edges before stripping, strip list). A stripped edge cite leaves the edge uncited (diagram rule edge_uncited)."""
     before, strips = 0, []
+
+    def strip(holder: dict[str, Any], did: Any, where: str) -> None:
+        cite = holder.get("cite")
+        if isinstance(cite, dict) and isinstance(cite.get("span"), str) and cite["span"] in aliases:
+            return
+        if "cite" in holder:
+            holder.pop("cite")
+            strips.append({"cell": f"diagram:{did}", "where": where})
+
     for d in diagrams:
-        if not isinstance(d, dict) or not isinstance(d.get("edges"), list):
+        if not isinstance(d, dict):
+            continue
+        for n in d.get("nodes") if isinstance(d.get("nodes"), list) else []:
+            if isinstance(n, dict):
+                strip(n, d.get("id"), f"node:{n.get('id')}")
+        if not isinstance(d.get("edges"), list):
             continue
         before += len(d["edges"])
         for e in d["edges"]:
-            if not isinstance(e, dict):
-                continue
-            cite = e.get("cite")
-            if isinstance(cite, dict) and isinstance(cite.get("span"), str) and cite["span"] in aliases:
-                continue
-            if "cite" in e:
-                e.pop("cite")
-                strips.append({"cell": f"diagram:{d.get('id')}", "where": f"edge:{e.get('id')}"})
+            if isinstance(e, dict):
+                strip(e, d.get("id"), f"edge:{e.get('id')}")
     return before, strips
 
 
@@ -415,6 +426,7 @@ def diagram_rules(nb: dict[str, Any]) -> list[dict[str, Any]]:
         return out
     if len(diagrams) > DIAGRAMS_MAX:
         fail("diagram_count")
+    taught = {x for x in nb["teaches"] if isinstance(x, str)} if isinstance(nb.get("teaches"), list) else set()
     known: dict[str, dict[str, Any]] = {}
     for d in diagrams:
         did = d.get("id") if isinstance(d, dict) else None
@@ -425,11 +437,10 @@ def diagram_rules(nb: dict[str, Any]) -> list[dict[str, Any]]:
             fail("diagram_id_dup", f"diagram:{did}")
         else:
             known[did] = d
-        if not DIAGRAM_ID_RE.match(did) or not _well_formed(d):
+        if not DIAGRAM_ID_RE.match(did) or not _well_formed(d, taught):
             fail("diagram_schema", f"diagram:{did}")
             continue
         _check_diagram(d, fail)
-    taught = {x for x in nb["teaches"] if isinstance(x, str)} if isinstance(nb.get("teaches"), list) else set()
     shown: dict[str, list[Any]] = {}
     for c in nb["cells"]:
         if "diagram" not in c:
@@ -480,25 +491,40 @@ def _edges_of(d: dict[str, Any]) -> list[Any]:
     return d["edges"] if isinstance(d.get("edges"), list) else []
 
 
-def _well_formed(d: Any) -> bool:
-    """The shape of one diagram spec: id-shaped node and edge ids, labels and titles as strings, every edge between
-    two of the diagram's nodes, unique node and edge ids."""
+def _label_ok(s: Any, limit: int) -> bool:
+    """One line of at most `limit` characters: no control, line or paragraph separator, or invisible (zero-width or
+    bidi) character, no backtick and no `%%` (ADR-0047 D2)."""
+    return (isinstance(s, str) and len(s) <= limit and "`" not in s and "%%" not in s
+            and not any(unicodedata.category(ch) in ("Cc", "Zl", "Zp", "Cf") for ch in s))
+
+
+def _well_formed(d: Any, taught: set[str]) -> bool:
+    """The shape of one diagram spec: id-shaped node and edge ids, labels within their limits, titles as strings,
+    every edge between two of the diagram's nodes, unique node and edge ids, the optional `concept` a taught concept,
+    and the optional `blank` a list of this diagram's node and edge ids."""
     if not isinstance(d, dict) or not isinstance(d.get("title"), str):
         return False
     nodes, edges = d.get("nodes"), d.get("edges")
     if not isinstance(nodes, list) or not isinstance(edges, list):
         return False
     if not all(isinstance(n, dict) and isinstance(n.get("id"), str) and ELEMENT_ID_RE.match(n["id"])
-               and isinstance(n.get("label"), str) for n in nodes):
+               and _label_ok(n.get("label"), LABEL_MAX["node"]) for n in nodes):
         return False
     node_ids = [n["id"] for n in nodes]
     if len(set(node_ids)) != len(node_ids):
         return False
     if not all(isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("id", "from", "to", "rel"))
-               and ELEMENT_ID_RE.match(e["id"]) and e["from"] in node_ids and e["to"] in node_ids for e in edges):
+               and ELEMENT_ID_RE.match(e["id"]) and e["from"] in node_ids and e["to"] in node_ids
+               and ("label" not in e or _label_ok(e["label"], LABEL_MAX["edge"])) for e in edges):
         return False
     edge_ids = [e["id"] for e in edges]
-    return len(set(edge_ids)) == len(edge_ids)
+    if len(set(edge_ids)) != len(edge_ids):
+        return False
+    if "concept" in d and not (isinstance(d["concept"], str) and CONCEPT_RE.match(d["concept"])
+                               and d["concept"] in taught):
+        return False
+    blank = d.get("blank")
+    return "blank" not in d or (isinstance(blank, list) and all(x in node_ids or x in edge_ids for x in blank))
 
 
 def _check_diagram(d: dict[str, Any], fail: Callable[..., None]) -> None:

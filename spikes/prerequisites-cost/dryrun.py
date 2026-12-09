@@ -134,6 +134,12 @@ class Fake:
             out = diagram_notebook() if self.dia else notebook(self.a1)
             if how in ("edit", "dear_edit"):  # a revision that differs from the last one (a new notebook hash)
                 out["cells"][0]["source"] = f"revised {self.n[stage]}"
+            if how == "bare_bad":  # no diagram, no edge claim, and the rule failure of bad_nb
+                out["diagrams"] = []
+                for c in out["cells"]:
+                    c.pop("diagram", None)
+                out["cells"][-3]["items"] = [it for it in out["cells"][-3]["items"]
+                                             if it["id"] != "i2-echo" and it.get("answer", {}).get("type") != "graph"]
             if how == "pair":   # an A1 cell in a run without A1: the rules flag it (skill_unplanned)
                 out = notebook(self.a1)
                 out["cells"].insert(3, copy.deepcopy(next(c for c in notebook()["cells"]
@@ -761,6 +767,15 @@ def dia_mutations() -> list[tuple[Callable[[dict[str, Any]], None], str]]:
         (lambda nb: cell(nb, "check")["items"].extend(
             copy.deepcopy(graph(nb)) | {"id": i, "concepts": [c]}
             for i, c in (("g-alpha", "con:alpha"), ("g-bravo", "con:bravo"))), "graph_per_lesson"),
+        # ADR-0047 D2: label limits and charset, diagram-level concept and blank are schema
+        (lambda nb: dia(nb, "dia:one")["nodes"][0].update(label="x" * 61), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(label="y" * 41), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["nodes"][0].update(label="a`b"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(label="a%%b"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["nodes"][0].update(label="a​b"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(label="a\nb"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one").update(concept="con:zulu"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one").update(blank=["zz"]), "diagram_schema"),
     ]
 
 
@@ -843,6 +858,19 @@ def diagram_cases(tmp: Path, src: Path, runs: dict[str, dict[str, Any]]) -> None
     expect("edge_uncited" in {x["rule"] for x in R.diagram_rules(nb)}, "the stripped edge gives edge_uncited")
     expect(nb["_edges_before_strip"] == 6 and sum(1 for k in R.claim_keys(nb) if k["cell"].startswith("diagram:")) == 5,
            "edges before strip counts it; edge claims do not")
+    # 4b. the limits themselves pass; a node cite with an unknown alias is stripped as a claim cite is
+    edge_ok = copy.deepcopy(base)
+    dia_one = next(d for d in edge_ok["diagrams"] if d["id"] == "dia:one")
+    dia_one["nodes"][0]["label"], dia_one["edges"][0]["label"] = "x" * 60, "y" * 40
+    dia_one.update(concept="con:alpha", blank=["a", "e1"])
+    expect(R.diagram_rules(edge_ok) == [], "labels of 60 and 40 characters, a concept and blank pass")
+    raw = copy.deepcopy(base)
+    raw["diagrams"][0]["nodes"][0]["cite"] = {"span": "s999"}
+    nb, strips = R.build_notebook(raw, aliases, diagrams=True)[:2]
+    expect({"cell": "diagram:dia:one", "where": "node:a"} in strips and "cite" not in nb["diagrams"][0]["nodes"][0],
+           "an unknown node alias is stripped")
+    expect("citation_stripped" in {x["rule"] for x in R.run_rules(nb, strips, policy, diagrams=True)},
+           "a stripped node cite gives citation_stripped")
     # 5. a fake run with diagrams on (A6): fact_check, review, revise and prerequisites see them; F.json holds them
     s, f = run(tmp, src, "d05-fake", {"adversarial_review": ["blocking", "ok"]}, diagrams=DIAGRAMS_ON)
     expect(s["stop"] == "passed" and s["loops"] == 1, "d05 a loop runs with the diagrams on")
@@ -980,6 +1008,44 @@ def measure_revise_cases(tmp: Path, src: Path) -> None:
            and nr["controls"] == {"measure_revise": True}, "mr06 no valid review: revise:no_review, not attempted")
 
 
+def diagram_b7_cases(tmp: Path, src: Path) -> None:
+    """ADR-0047 B7 (review of unit 03): the measurement-only fact_check on the final M' is marked `final_measure`, and
+    a failed one never leaves its cost in F as a measured line: a provider void voids the run, a stage_failed stops it,
+    a truncated one is `unmeasured` only. A final M' with no edge claim is not measured. Without the key, none of it."""
+    loop = {"adversarial_review": ["blocking"], "revise": ["ok", "ok", "bad_nb"]}
+    off, _ = run(tmp, src, "b7-off", {**loop, "fact_check": ["ok"]})
+    expect(off["stop"] == "loop_limit" and off["prerequisites"] is not None
+           and not any("final_measure" in c for c in off["calls"])
+           and not any(u.startswith("fact_check_final") for u in off["unmeasured"]),
+           "b7 without the key: no final measurement, no final_measure row")
+    cases = (("noresult", "void_provider", "fact_check", "void", 1),
+             ("invalid", "stage_failed", "fact_check", "measured", 3),
+             ("truncated", "loop_limit", None, "measured", 1))
+    for how, stop, stop_stage, status, attempts in cases:
+        s, _ = run(tmp, src, f"b7-{how}", {**loop, "fact_check": ["ok", "ok", "ok", how]}, diagrams=DIAGRAMS_ON)
+        marked = [c for c in s["calls"] if c.get("final_measure")]
+        expect(s["stop"] == stop and s["status"] == status and s["stop_stage"] == stop_stage,
+               f"b7 {how}: stop {stop}, status {status}")
+        expect(len(marked) == attempts and all(c["stage"] == "fact_check" and c["measure_only"] for c in marked)
+               and sum(1 for c in s["calls"] if c["stage"] == "fact_check" and c.get("final_measure")) == attempts,
+               f"b7 {how}: each attempt is a final_measure measurement-only fact_check")
+        expect(any(u == f"fact_check_final:{stop if how != 'truncated' else 'truncated'}" for u in s["unmeasured"]),
+               f"b7 {how}: unmeasured records the stop")
+        expect(s["diagrams"]["last_report_on_final"] is False, f"b7 {how}: rule 3 unmeasured")
+        expect(("prerequisites" in stages(s)) == (status == "measured" and stop == "loop_limit"),
+               f"b7 {how}: prerequisites runs only when the stop is measured and unchanged")
+        if how == "noresult":
+            expect(marked[0]["cost_assumed"] and marked[0]["total_cost_usd"] == marked[0]["bound_usd"],
+                   "b7 noresult: its cost is booked at its bound, and the run is void")
+    # a final M' with no edge claim: no fact_check on it (ADR-0047 A run with no edge claim fails)
+    bare, _ = run(tmp, src, "b7-bare", {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["blocking"],
+                                       "revise": ["ok", "ok", "bare_bad"]}, diagrams=DIAGRAMS_ON)
+    expect(bare["stop"] == "loop_limit" and not any(c.get("final_measure") for c in bare["calls"])
+           and not any(u.startswith("fact_check_final") for u in bare["unmeasured"])
+           and bare["diagrams"]["edge_claims"] == 0 and bare["diagrams"]["last_report_on_final"] is False,
+           "b7 skipped when the final M' has no edge claim")
+
+
 # ---------------------------------------------------------------- the harness baseline (review A12)
 
 BASELINE = Path(__file__).with_name("dryrun_baseline.json")
@@ -1056,6 +1122,7 @@ def main() -> None:
         driver_cases(tmp, runs)
         remeasure_cases(tmp, src)
         diagram_cases(tmp, src, runs)
+        diagram_b7_cases(tmp, src)
         measure_revise_cases(tmp, src)
         summaries = list((tmp / "results").glob("*/summary.json"))
         n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
