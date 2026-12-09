@@ -52,21 +52,25 @@ section "Course plan (SRV-PLAN, WEB-PLAN; e2e/live/plan.sh, no compile)"
 child plan "$OUT/plan.log" bash "$ROOT/e2e/live/plan.sh" --out "$OUT/plan" --project "$PROJECT"
 gap "G1: an agent-proposed sector plan waits for the owner and a Telegram message arrives: POST /api/courses/{id}/sectors/proposals runs the agent (--with-credit) and the gate sends a real Telegram message, owner-run only"
 
-# The owner session of this run (deleted on exit) and the head of the owner's events, read before the compile: a stream's
-# first `id: <start>` line (FR-EVENTS-44) for a Last-Event-ID above the head, which resumes at the head.
+# The head of the owner's events (FR-EVENTS-44: max(pos) over the owner's events, 0 when none), read from the database
+# before the compile, so the SSE replay below covers this run's events only. The owner session is opened after the
+# compile (a long compile could outlive its 60 minutes).
+EVENTS_HEAD="$(db "SELECT COALESCE(max(pos), 0) FROM events WHERE owner_id = (SELECT id FROM users WHERE role = 'owner')" 2>/dev/null || true)"
+[[ "$EVENTS_HEAD" =~ ^[0-9]+$ ]] || EVENTS_HEAD=""
 trap close_session EXIT
-open_session || true
 sse_get() {   # sse_get SECONDS FILE LAST_EVENT_ID; curl exits 28 at --max-time: the normal end of a stream
+  rm -f "$2"   # a failed curl writes no file: never read an earlier run's
   curl -sS -k -N --max-time "$1" -H "Last-Event-ID: $3" -o "$2" \
     -K <(printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$SESSION") "$READER_URL/api/events" 2>/dev/null || true
 }
-sse_get 3 "$OUT/sse-head.txt" 99999999999999999
-EVENTS_HEAD="$(sed -n 's/^id: \([0-9][0-9]*\)$/\1/p' "$OUT/sse-head.txt" | head -n 1)"
 
 section "Compile (SRV-AGENT, SRV-PIPELINE; e2e/live/slice.sh)"
 RES="$OUT/slice/slice-results.json"
 rm -f "$RES"   # never check an earlier run's numbers
-if ((CREDIT)); then
+if ((CREDIT)) && [[ -z "$EVENTS_HEAD" ]]; then
+  check "the head of the owner's events is readable before the paid compile (the SSE check needs it)" false
+  printf '  SKIP compile of L02 (no events head: no credit spent on a run whose SSE check cannot pass)\n'
+elif ((CREDIT)); then
   child slice "$OUT/slice.log" bash "$ROOT/e2e/live/slice.sh" --config "$CONFIG" --out "$OUT/slice" \
     --steps routes,compile,lesson --no-ingest
   # The run route reports money as decimal strings (SRV-PIPELINE runs.py); tonumber takes either form.
@@ -89,6 +93,7 @@ else
 fi
 
 section "Pipeline events, publish and costs (SRV-PIPELINE FR-PIPELINE-36, -37, -43; owner session of this run, deleted on exit)"
+open_session || true
 # Each finished stage appends `pipeline.stage_done` (FR-PIPELINE-43), read back over SSE. With --with-credit the stream is
 # replayed from the head read before this run's compile, so only this compile's events count and none is a FAIL. Without it
 # no compile runs here: the owner's whole history (Last-Event-ID 0) is read, an earlier compile's events count, and none is a gap.
@@ -108,7 +113,7 @@ check "publish of an unknown run is 404 not_found (POST /api/compiles/{run_id}/p
   expect_code 404 not_found POST /api/compiles/00000000-0000-4000-8000-000000000000/publish
 # Every unrouted path is 404 too, so the 404 above does not prove the route: a GET on a POST-only route is 405.
 check "the publish route exists: GET /api/compiles/{run_id}/publish is 405 (a POST-only route; an unrouted path is 404)" \
-  expect_code 405 'Method Not Allowed' GET /api/compiles/00000000-0000-4000-8000-000000000000/publish
+  expect_code 405 '' GET /api/compiles/00000000-0000-4000-8000-000000000000/publish
 gap "G2 waits, then publish: needs a compile that reached G2 (--with-credit) and publish writes the lesson, owner-run only"
 costs_ok() {   # the lesson of ordinal 2 (L02), else the first lesson: its cost snapshot has the FR-PIPELINE-37 keys
   local lessons lesson

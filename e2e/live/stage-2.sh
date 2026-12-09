@@ -95,6 +95,7 @@ sse_resume_no_gap() {   # two pings appended while no stream is open; a stream r
   a="s2-$(openssl rand -hex 4)"
   b="s2-$(openssl rand -hex 4)"
   pos_a="$(ping_pos "$a")" && pos_b="$(ping_pos "$b")" || return 1
+  rm -f "$file"   # a failed curl writes no file: never read an earlier run's
   sse_read 4 "$file" "$pos_a"
   grep -q "^id: $pos_b\$" "$file" && grep -q "\"nonce\":\"$b\"" "$file" && ! grep -q "\"nonce\":\"$a\"" "$file"
 }
