@@ -170,21 +170,25 @@ def test_storybook_build_copies_exactly_the_fixtures_stories_import() -> None:
 
 
 def test_vite_config_imports_are_copied() -> None:
-    """FR-DEPLOY-2: every module web/vite.config.ts imports by a relative path is a COPY source of the node
-    stage (phase C 2026-12-09: the stage lacked web/patch/excalidraw-patch.ts, so `reader up` failed)."""
+    """FR-DEPLOY-2: every module web/vite.config.ts imports directly by a relative path is copied to the same
+    path under / (phase C 2026-12-09: the stage lacked web/patch/excalidraw-patch.ts; `reader up` failed)."""
     web = DEPLOY.parent / "web"
     config = web / "vite.config.ts"
-    sources = {
-        src
+    # Each context source with the path it lands at (a destination ending in / takes the source's base name).
+    landed = {
+        src: dest + src.rsplit("/", 1)[-1] if dest.endswith("/") else dest
         for ln in CADDY_DOCKERFILE.read_text().splitlines()
         if ln.startswith("COPY web/")
-        for src in ln.split()[1:-1]
+        for *srcs, dest in [ln.split()[1:]]
+        for src in srcs
     }
+    sources = {src for src, at in landed.items() if at == "/" + src}
     imports = re.findall(r"""^import\s[^'"]*['"](\.[^'"]+)['"]""", config.read_text(encoding="utf-8"), re.M)
     assert imports, "vite.config.ts has no relative import; drop this test with its FR-DEPLOY-2 sentence"
     for spec in imports:
-        exts = ("", ".ts", ".mts", ".js", ".mjs")
-        target = next(c for c in ((config.parent / f"{spec}{e}").resolve() for e in exts) if c.is_file())
+        found = [(config.parent / f"{spec}{e}").resolve() for e in ("", ".ts", ".mts", ".js", ".mjs")]
+        target = next((c for c in found if c.is_file()), None)
+        assert target is not None, f"vite.config.ts imports {spec}, which resolves to no file"
         rel = target.relative_to(DEPLOY.parent).as_posix()
         assert any(rel == s or rel.startswith(s.rstrip("/") + "/") for s in sources), (rel, sorted(sources))
 
