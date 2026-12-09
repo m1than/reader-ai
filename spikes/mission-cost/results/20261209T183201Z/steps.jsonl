@@ -1,0 +1,10 @@
+{"step": "skills_plan", "loop": 0, "plan": {"catalogue_version": 1, "skill": "A1", "slots": ["principle_pair.cases", "principle_pair.prompt", "principle_pair.compare", "principle_pair.principle_item", "check.item.facet.principle (with the cited principle claim)", "check.item.facet.far_case"], "max_concepts": 4, "cases": 2, "case_words_max": 120, "options_chars_ratio_max": 1.5}, "a1": true}
+{"step": "rules", "loop": 0, "failures": 0, "rows": []}
+{"step": "fact_check", "loop": 0, "verdicts": 78, "supported": 78, "failing": 0, "forced": 0, "fails": false}
+{"step": "adversarial_review", "loop": 0, "findings": 8, "blocking": 1, "fails": true}
+{"step": "loop_rule", "loop": 0, "left": 6.5219, "planned_usd": 4.0459, "admitted": true}
+{"step": "rules", "loop": 1, "failures": 0, "rows": []}
+{"step": "fact_check", "loop": 1, "verdicts": 78, "supported": 78, "failing": 0, "forced": 0, "fails": false}
+{"step": "adversarial_review", "loop": 1, "findings": 6, "blocking": 0, "fails": false}
+{"step": "prerequisites", "loop": 1, "edges": 28, "sourced": 28, "dropped": {"invalid": 0, "self": 0, "duplicate": 0, "cycle": 0, "over_cap": 0}, "outside_teaches": 17}
+{"step": "findings", "loop": 1, "removed_pair_cells": 1, "arm_invariant": true}

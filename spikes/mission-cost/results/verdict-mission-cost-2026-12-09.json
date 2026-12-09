@@ -1,0 +1,42 @@
+{
+ "prereg": "mission-cost-2026-12-09",
+ "task": "V.spike.mission-cost",
+ "task_outcome": "undecided",
+ "p_max_usd": 0.428972,
+ "runs": [
+  {
+   "run_id": "20261209T183201Z",
+   "outcome": "undecided",
+   "checks": {
+    "stop_completes": true,
+    "formula_le_8": true,
+    "no_notebook_truncation": true,
+    "owner_flags_le_1": null
+   },
+   "report": {
+    "formula_usd": 5.6501,
+    "first_pass_usd": 1.4781339999999998,
+    "loop_usd": 1.247677,
+    "loop_measured": true,
+    "prerequisites_usd": 0.428972,
+    "p_max_usd": 0.428972,
+    "loops": 1,
+    "total_cost_usd": 3.154783,
+    "a1_concepts_planned": 4,
+    "a1_rule_failures": 0,
+    "mission": {
+     "keys": [
+      "outcome",
+      "use_contexts"
+     ],
+     "outcome_chars": 260,
+     "use_contexts": 3,
+     "bytes": 1315,
+     "far_cases": 4,
+     "far_cases_on_mission": 4
+    },
+    "notebook_output_max": 26975
+   }
+  }
+ ]
+}
