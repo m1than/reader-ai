@@ -41,7 +41,7 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 69.501995# total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
+  spent_usd: 69.501995 # total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
                          # (+ V.spike.prerequisites-cost re-measure 4.586662, 2026-12-06)
                          # (+ V.spike.thinking-probe probe 3 0.009116, 2026-12-06)
                          # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
