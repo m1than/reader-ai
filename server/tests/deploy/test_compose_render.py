@@ -112,6 +112,8 @@ COPY_ALLOW_LIST = {
     "caddy.Dockerfile": {
         "web/package.json", "web/package-lock.json", "web/vendor", "web/index.html", "web/vite.config.ts",
         "web/tsconfig.json", "web/src", "/web/dist",
+        # vite.config.ts's relative import (phase C 2026-12-09): WEB-DIAGRAM's build plugin.
+        "web/patch/excalidraw-patch.ts",
         # WEB-UI FR-UI-36: Storybook's config, the fixtures its stories import, and its build.
         "web/.storybook", "spec/fixtures/SRV-GOAL/web-bodies.json", "spec/fixtures/WEB-DIAGRAM/lesson.json",
         "spec/fixtures/WEB-FRESH/bodies.json", "/web/storybook-static",

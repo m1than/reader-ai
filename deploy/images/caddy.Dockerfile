@@ -11,6 +11,8 @@ COPY web/vendor /web/vendor
 # No package install scripts run in the build (supply-chain guard); the build needs none.
 RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY web/index.html web/vite.config.ts web/tsconfig.json /web/
+# The build plugin vite.config.ts imports (WEB-DIAGRAM's Excalidraw patch); the directory's tests and harness stay out.
+COPY web/patch/excalidraw-patch.ts /web/patch/excalidraw-patch.ts
 COPY web/src /web/src
 RUN npx vite build
 # Storybook (WEB-UI FR-UI-36): its configuration and the spec fixtures stories import from outside web/.

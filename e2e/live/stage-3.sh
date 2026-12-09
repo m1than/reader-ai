@@ -16,6 +16,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 # shellcheck source=e2e/live/lib.sh
 source "$ROOT/e2e/live/lib.sh"
+# shellcheck source=e2e/live/lib/owner_api.sh
+source "$ROOT/e2e/live/lib/owner_api.sh"
 
 USAGE="usage: $0 --config PATH --out DIR [--no-ingest]"
 CONFIG="" OUT=""
@@ -31,7 +33,7 @@ done
 [[ -n "$CONFIG" && -f "$CONFIG" && -n "$OUT" ]] || { echo "$USAGE" >&2; exit 2; }
 CONFIG="$(cd "$(dirname "$CONFIG")" && pwd -P)/$(basename "$CONFIG")"
 command -v reader >/dev/null || { [[ -x "$ROOT/server/.venv/bin/reader" ]] && export PATH="$ROOT/server/.venv/bin:$PATH"; }
-for tool in reader jq curl uv; do
+for tool in reader jq curl uv docker openssl shasum; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
 done
 OUT="$(out_dir "$OUT" "$ROOT")" || exit 2
@@ -62,10 +64,32 @@ ingest_time() {   # slice.sh removes ingest.json before each run, so a file here
   fi
 }
 ingest_time
-gap "SSE shows ingestion progress up to material.ingested (SRV-EVENTS SSE and outbox events not built; the Import page polls)"
+
+# The roadmap's "SSE shows progress to material.ingested" is `ingest.upload_state` (SRV-INGEST FR-INGEST-52), which ends at
+# `received`; no `material.ingested` kind exists (phase C 2026-12-09). The head of the owner's events (FR-EVENTS-44:
+# max(pos) over the owner's events, 0 when none) is read from the database before the upload child runs, and the stream
+# is replayed from that head after it, so only this run's upload events count, with no upload of its own here.
+EVENTS_HEAD="$(db "SELECT COALESCE(max(pos), 0) FROM events WHERE owner_id = (SELECT id FROM users WHERE role = 'owner')" 2>/dev/null || true)"
+[[ "$EVENTS_HEAD" =~ ^[0-9]+$ ]] || EVENTS_HEAD=""
+trap close_session EXIT
+sse_get() {   # sse_get SECONDS FILE LAST_EVENT_ID; curl exits 28 at --max-time: the normal end of a stream
+  rm -f "$2"   # a failed curl writes no file: never read an earlier run's
+  curl -sS -k -N --max-time "$1" -H "Last-Event-ID: $3" -o "$2" \
+    -K <(printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$SESSION") "$READER_URL/api/events" 2>/dev/null || true
+}
 
 section "Upload (SRV-INGEST uploads, WEB-IMPORT; e2e/live/upload.sh)"
 child upload "$OUT/upload.log" bash "$ROOT/e2e/live/upload.sh" --config "$CONFIG" --out "$OUT/upload" --project "$PROJECT"
+
+section "Ingestion progress over SSE (SRV-EVENTS FR-EVENTS-44, SRV-INGEST FR-INGEST-52)"
+open_session || true
+sse_upload_progress() {
+  local file="$OUT/sse-upload-state.txt"
+  [[ -n "$EVENTS_HEAD" ]] || { echo "no events head read before the upload"; return 1; }
+  sse_get 6 "$file" "$EVENTS_HEAD"
+  grep -q '^event: ingest.upload_state$' "$file" && grep -q '"state":"received"' "$file"
+}
+check "SSE replays this run's ingest.upload_state events up to state received (GET /api/events after the head)" sse_upload_progress
 
 if ((LIVE_FAIL == 0)); then echo "STAGE 3: PASS"; else echo "STAGE 3: FAIL"; fi
 summary

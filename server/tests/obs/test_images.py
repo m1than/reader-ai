@@ -161,6 +161,12 @@ def test_cli_canary(canary_image: str, tmp_path: Path) -> None:
             assert span["name"] in vec["spans"], span["name"]
             assert set(span["keys"]) <= set(vec["spans"][span["name"]]["keys"]), span["name"]
             assert set(span["resource_keys"]) <= set(vec["resource_keys"])
+    # VEC-OBS-2 amendment 2026-12-09: the stub sends `request-id`, so the CLI's llm_request spans carry both keys.
+    llm = [s for s in report["agent-env"]["cli_spans"] if s["name"] == "claude_code.llm_request"]
+    assert llm, "no claude_code.llm_request span"
+    for span in llm:
+        assert {"request_id", "gen_ai.response.id"} <= set(span["keys"])
+        assert set(span["keys"]) <= set(vec["spans"]["claude_code.llm_request"]["keys"])
     assert report["positive-control"]["hits"]["CANARY_PROMPT"] >= 1  # the scan works
     # FR-OBS-6: SRV-FRESH's WebSearch run, allowed by its gate: the search ran and its tool spans were exported.
     allow = report["websearch-allow"]

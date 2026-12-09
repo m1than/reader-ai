@@ -19,8 +19,13 @@ spans:
     parent: claude_code.interaction
     keys: [anthropic.custom_base_url, anthropic.provider, attempt, cache_creation_tokens, cache_read_tokens,
       duration_ms, effort, first_content_ms, gen_ai.conversation.id, gen_ai.provider.name, gen_ai.request.model,
-      gen_ai.response.finish_reasons, gen_ai.system, input_tokens, llm_request.context, model, output_tokens,
-      query_source_safe, session.id, span.type, speed, stop_reason, success, terminal.type, ttft_ms, user.id]
+      gen_ai.response.finish_reasons, gen_ai.response.id, gen_ai.system, input_tokens, llm_request.context, model,
+      output_tokens, query_source_safe, request_id, session.id, span.type, speed, stop_reason, success, terminal.type,
+      ttft_ms, user.id]
+    # `request_id` and `gen_ai.response.id`: source live real-account run 2026-12-09 (phase C), trace
+    # tr-b89135f5463c608f0603365925afe78c; set by CLI 2.1.330 from the request-id response header. The stub upstream
+    # sent no such header, so the 2026-11-24 measurement lacked both. An opaque server request id: no content, no
+    # credential (INV-OBS-1). `client_request_id` and `status_code` were never observed and stay out.
     events: [{ name: gen_ai.request.attempt, keys: [attempt] }]
   # --- WebSearch run (SRV-FRESH's search call, SRV-AGENT FR-AGENT-15). Source:
   # spikes/web-search-otel/results/20261124T122933/report.json, mode content-off (the four content flags 0); the

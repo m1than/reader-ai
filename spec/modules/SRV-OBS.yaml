@@ -2026,6 +2026,7 @@ vectors:
   - id: VEC-OBS-2
     source: "spikes/cli-otel-content/results/20261124T002020/report.json, mode agent-env: the bundled CLI 2.1.330's span names, attribute keys and resource keys under FR-OBS-6's environment (stub upstream, fake credential); the WebSearch run's tool spans from spikes/web-search-otel/results/20261124T122933/report.json, mode content-off"
     file: spec/fixtures/SRV-OBS/cli-span-keys.yaml
+    phase_c: "2026-12-09: llm_request gains request_id and gen_ai.response.id (set from the request-id response header); source: the live trace tr-b89135f5463c608f0603365925afe78c and the [image] canary run recorded in phase_c_amendments."
   - id: VEC-OBS-3
     source: "Hand-derived from FR-OBS-10 and SRV-AGENT FR-AGENT-9: seeded agent_spend, compile_runs/compile_steps, tutor_questions and job_keys rows, including a failed step attempt that billed money (a settle row with settled_usd > 0 on an attempt whose job ended failed) and an unsettled reserve, with the expected summary JSON"
     file: spec/fixtures/SRV-OBS/summary.yaml
@@ -2876,3 +2877,18 @@ wiring_revision:
         - "change spec/fixtures/SRV-OBS/attributes.yaml (VEC-OBS-1): job_args gains habit.cues {} and habit.send_cue {}"
         - "server/tests/obs/test_allowlist.py (code unchanged): JOB_ARGS equals VEC-OBS-1's job_args, now with the habit kinds"
         - "server/tests/obs/test_canary.py (code unchanged): set(JOB_ARGS) equals the catalogue's kinds (line 150), which now include habit.cues and habit.send_cue; every kind's job span is classed `job`"
+
+# ---- Phase C amendments (2026-12-09). Notes outside any requirement's text; they pair with the test changes below (H2).
+phase_c_amendments:
+  - date: 2026-12-09
+    task: V/phase-c, load-flaky tests
+    id: FR-OBS-6
+    note: "Test-only, no requirement changed. Under the DoD report's 8-worker pytest with the stack up, two tests failed and passed alone (2 of 2): server/tests/obs/test_allowlist.py::test_inv_obs_1_property hit hypothesis's 200 ms per-example deadline, so its settings take deadline=None (as test_analytics.py does); server/tests/obs/test_tracing_db.py::test_worker_start_rows_and_their_pruning compared the database container's clock with the host's, so the bounds allow 2 s of clock skew between them (the oracle, that the row's started_at is the database clock at the start, is unchanged)."
+  - date: 2026-12-09
+    task: V/phase-c, fix 1
+    id: VEC-OBS-2
+    note: "Stale vector. The pinned CLI 2.1.330 sets `request_id` and `gen_ai.response.id` on `claude_code.llm_request` from the HTTP `request-id` response header; the real Anthropic API always sends it, the 2026-11-24 stub upstream never did, so the vector lacked both keys (seen in the live real-account run 2026-12-09, trace tr-b89135f5463c608f0603365925afe78c, and found by the FR-OBS-6 (c) [live] check). Both keys join `spans.claude_code.llm_request.keys` of spec/fixtures/SRV-OBS/cli-span-keys.yaml. The value is an opaque server request id: no content, no credential, so INV-OBS-1 holds. `client_request_id` and `status_code` were never observed and stay out. The canary harness's stub (server/tests/obs/cli_canary/stub.py) now sends `request-id: req_stub`, so FR-OBS-6 (b) measures the real key set. Paired tests: server/tests/obs/test_cli_env.py (unit: the two keys are in VEC-OBS-2 and the stub sends the header) and server/tests/obs/test_images.py [image] (the llm_request spans carry both keys and stay within VEC-OBS-2). Reproducible source (2026-12-09, review round 1): `READER_TEST_IMAGE_BUILD=1 uv run pytest tests/obs/test_images.py::test_cli_canary` on V/phase-c passed (stub upstream, no credit): in all three modes (agent-env, websearch-allow, websearch-deny) every CLI span's keys are within VEC-OBS-2, canary hits 0, and the agent-env llm_request spans carry both keys. Mechanism: the same canary before this amendment, and the 2026-11-24 spike, ran stubs whose message bodies already carried `\"id\": \"msg_stub\"` but sent no `request-id` header, and their llm_request spans had neither key; the header is the only input added here."
+  - date: 2026-12-09
+    task: V/phase-c, fix 2
+    id: FR-OBS-6
+    note: "Stale [live] check, not a requirement change. e2e/live/lib/obs_live.py's credit step treated every non-`mlflow.` key of the trace's tags as an OTel resource key, but the tags are FR-OBS-12 (d)'s trace tags (VEC-OBS-4 `trace_tags`, reader.obs.analytics.TRACE_TAGS) plus the `mlflow.` tags. The check is now the pure helper `unknown_trace_tags`: a tag passes if it is an `mlflow.` tag, a VEC-OBS-4 trace tag, a VEC-OBS-2 resource key or a FR-OBS-1 resource key. Paired test: server/tests/obs/test_obs_live_tags.py (@trace FR-OBS-6 FR-OBS-12)."

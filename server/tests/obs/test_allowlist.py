@@ -463,7 +463,7 @@ _NAME = st.one_of(
 )
 
 
-@settings(max_examples=150, suppress_health_check=[HealthCheck.too_slow])
+@settings(max_examples=150, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(
     name=_NAME,
     attrs=st.dictionaries(_KEY, _VALUE, max_size=8),
