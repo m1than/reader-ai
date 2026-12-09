@@ -96,6 +96,12 @@ $4.00 draft task budget. RESULT.md states this.
   budget.diagram_cost_by_agent (covering this script: paid_followups_confirm (1), owner 2026-12-09).
 
 ## Revisions (before any run)
+- 2026-12-09, before run 1 (harness and evaluator, deep-reviewer Opus approve on 0705a452): the principle-pair re-test
+  showed a late-run call clamped to max_budget_usd $0.01 returning error_max_budget_usd with all-zero usage and a
+  correct cost (run 20261209T162429Z seq 6). The harness now marks such rows usage_missing with an output bound
+  floor(cost / output price); truncation comes from stop_reason when no recovery was possible, else
+  truncation_unknown; rule 2 is undecided (never failed) on truncation_unknown, and tokens per diagram leaves those
+  rows out (a587097, 0705a452). The decision rule's text is unchanged. Config tree 6e9ee803… replaces a738e2af….
 
 ## Review
 

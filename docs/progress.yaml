@@ -3254,8 +3254,10 @@ tasks:
       what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; at most
         $16, run after the prerequisites-cost re-run so its formula includes the measured prerequisites stage and the
         fixed draft headroom; needs its own budget line from the owner (open question 8)",
-      approved_tree: a738e2af778bdb3d659048520d15a4b247029d2eaa8849361d1ba31f7ef3947a,
-      approved_harness_tree: a9dd5a4152602fe9ffa24282193cf7dd8fbd702c093062c1c54446a52c3001d0,
+      approved_tree: 6e9ee80351782a931b178568d6923b03b25ec51a8299e1be0c785508521bceb3,
+      approved_harness_tree: a403cb4249f5d18354fff88185990a540c63dfb3df62db13ecfde983b1ea3ff5,
+      tree_revision: "2026-12-09, before run 1: a738e2af… → 6e9ee803… for the usage_missing harness and evaluator
+        fix (a587097, 0705a452; investigator + deep-reviewer Opus 2 rounds, approve); README Revisions entry",
       review: "pre-registration spikes/diagram-cost (dd22c475, 93c0595a): deep-reviewer (Opus) round 1 approve
         2026-12-09, no blocking; non-blocking for RESULT.md: the Pass is a gate only while A1 is not enabled in the
         product (code reads only the runs' a1); tokens per diagram sums every notebook call, so also report per call.
