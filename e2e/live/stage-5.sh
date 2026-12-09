@@ -21,6 +21,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 # shellcheck source=e2e/live/lib.sh
 source "$ROOT/e2e/live/lib.sh"
+# shellcheck source=e2e/live/lib/owner_api.sh
+source "$ROOT/e2e/live/lib/owner_api.sh"
 
 USAGE="usage: $0 --config PATH --out DIR [--with-credit]"
 CONFIG="" OUT=""
@@ -36,7 +38,7 @@ done
 [[ -n "$CONFIG" && -f "$CONFIG" && -n "$OUT" ]] || { echo "$USAGE" >&2; exit 2; }
 CONFIG="$(cd "$(dirname "$CONFIG")" && pwd -P)/$(basename "$CONFIG")"
 command -v reader >/dev/null || { [[ -x "$ROOT/server/.venv/bin/reader" ]] && export PATH="$ROOT/server/.venv/bin:$PATH"; }
-for tool in reader jq curl uv; do
+for tool in reader jq curl uv docker openssl shasum; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
 done
 OUT="$(out_dir "$OUT" "$ROOT")" || exit 2
@@ -48,7 +50,7 @@ fi
 
 section "Course plan (SRV-PLAN, WEB-PLAN; e2e/live/plan.sh, no compile)"
 child plan "$OUT/plan.log" bash "$ROOT/e2e/live/plan.sh" --out "$OUT/plan" --project "$PROJECT"
-gap "G1: an agent-proposed plan with the sector taxonomy waits for the owner and a Telegram message arrives (SRV-PIPELINE defers plan generation; SRV-NOTIFY not built)"
+gap "G1: an agent-proposed sector plan waits for the owner and a Telegram message arrives: POST /api/courses/{id}/sectors/proposals runs the agent (--with-credit) and the gate sends a real Telegram message, owner-run only"
 
 section "Compile (SRV-AGENT, SRV-PIPELINE; e2e/live/slice.sh)"
 RES="$OUT/slice/slice-results.json"
@@ -74,11 +76,39 @@ else
     --steps routes --no-ingest
   printf '  SKIP compile of L02 (paid; run with --with-credit)\n'
 fi
-gap "SSE shows each pipeline stage (SRV-EVENTS SSE not built; progress is polled from GET /api/compiles/{run_id})"
-gap "G2 waits, then publish (no publish route: SRV-PIPELINE computes the G2 report only and defers publish)"
-gap "GET /api/costs?lesson=L02 (no such route; the run's spend is GET /api/compiles/{run_id} spent_usd)"
-gap "a seeded uncited claim blocks G2 live (covered offline: server/tests/pipeline/test_g2_and_findings.py, test_rules.py)"
-gap "G1 and G2 screens with Telegram on a waiting gate (WEB-AUTHORING: no spec; the compile control and plan screen exist)"
+
+section "Pipeline events, publish and costs (SRV-PIPELINE FR-PIPELINE-36, -37, -43; owner session of this run, deleted on exit)"
+trap close_session EXIT
+open_session || true
+# Each finished stage appends `pipeline.stage_done` (FR-PIPELINE-43), read back over SSE by replaying the owner's events
+# from the start (Last-Event-ID 0). Only a compile appends them: with --with-credit this run's compile must have; without
+# it, an earlier compile's events count, and with none the line is a gap.
+sse_stage_done() {
+  local file="$OUT/sse-stage-done.txt"
+  curl -sS -k -N --max-time 6 -H 'Last-Event-ID: 0' -o "$file" \
+    -K <(printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$SESSION") "$READER_URL/api/events" 2>/dev/null || true   # curl exits 28 at --max-time: the normal end of a stream
+  grep -q '^event: pipeline.stage_done$' "$file"
+}
+if ((CREDIT)) || sse_stage_done; then
+  check "SSE shows the pipeline stages: pipeline.stage_done events on GET /api/events (Last-Event-ID 0)" sse_stage_done
+else
+  gap "SSE shows each pipeline stage: needs a compile (--with-credit); no pipeline.stage_done event exists in the log yet"
+fi
+check "publish of an unknown run is 404 not_found (POST /api/compiles/{run_id}/publish, FR-PIPELINE-36)" \
+  expect_code 404 not_found POST /api/compiles/00000000-0000-4000-8000-000000000000/publish
+gap "G2 waits, then publish: needs a compile that reached G2 (--with-credit) and publish writes the lesson, owner-run only"
+costs_ok() {   # the lesson of ordinal 2 (L02), else the first lesson: its cost snapshot has the FR-PIPELINE-37 keys
+  local lessons lesson
+  lessons="$(body_of "$(api GET /api/lessons)")"
+  lesson="$(jq -r '(.lessons // .) | ((map(select(.ordinal == 2))[0]) // .[0]) | .lesson_id // empty' <<<"$lessons")"
+  [[ -n "$lesson" ]] || { echo "no lesson"; return 1; }
+  expect 200 '(.lesson_id == "'"$lesson"'") and (.spent_usd | type == "string") and (.by_task | type == "object")
+    and (.runs | type == "array") and (.sector_proposals | type == "array")' GET "/api/costs?lesson=$lesson"
+}
+check "GET /api/costs?lesson=<L02> answers the lesson's spend, by task, runs and sector proposals (FR-PIPELINE-37)" costs_ok
+check "GET /api/costs with a malformed lesson id is 404 (FR-PIPELINE-37)" expect_code 404 not_found GET "/api/costs?lesson=nope"
+gap "a seeded uncited claim blocks G2 live: needs a compile that reached G2 (--with-credit) and a seeded run (a DB write); covered offline: server/tests/pipeline/test_g2_and_findings.py, test_rules.py"
+gap "G1 and G2 screens with Telegram on a waiting gate: needs a waiting gate (--with-credit) and sends a real Telegram message, owner-run only (the screens are specified in WEB-AUTHORING and tested in web/)"
 
 if ((LIVE_FAIL == 0)); then echo "STAGE 5: PASS"; else echo "STAGE 5: FAIL"; fi
 summary
