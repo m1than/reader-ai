@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
+import importlib.util
 import json
 import math
 import random
@@ -96,20 +98,23 @@ def notebook(a1: bool = True) -> dict[str, Any]:
 class Fake:
     """Answers by stage (recognised from the system prompt's instructions); `script[stage]` is a list of behaviours
     consumed per call (the last repeats): ok | bad_nb | arms | unsupported | blocking | truncated | transient |
-    invalid | budget_flag | budget_flag_bad | budget_recovery | dear | hang."""
+    invalid | budget_flag | budget_flag_bad | budget_recovery | budget_zero_usage | zero_usage_success | dear | hang.
+    `extra` is added to the cost of dear, dear_edit and budget_zero_usage."""
 
     def __init__(self, script: dict[str, list[str]], extra: float = 0.0, thinking: int | None = 0,
-                 a1: bool = True) -> None:
-        self.script, self.extra, self.thinking, self.a1 = script, extra, thinking, a1
+                 a1: bool = True, dia: bool = False) -> None:
+        self.script, self.extra, self.thinking, self.a1, self.dia = script, extra, thinking, a1, dia
         self.n: dict[str, int] = {}
         self.calls: list[tuple[str, float, str]] = []
         self.caps: list[tuple[str, int, str]] = []   # (stage, max_output_tokens, system prompt) per call
+        self.payloads: list[tuple[str, dict[str, Any]]] = []  # (stage, user JSON) per call
 
     @staticmethod
     def stage_of(system: str) -> str:
+        # `in`, not endswith: the diagram instructions (cfg `diagrams`) are appended after a stage's text
         for name, text in (("prerequisites", prompts.PREREQUISITES), ("fact_check", prompts.FACT_CHECK),
                            ("adversarial_review", prompts.REVIEW), ("adversarial_review", prompts.REVIEW_NO_A1)):
-            if system.endswith(text):
+            if text in system:
                 return name
         return "revise" if "You are revising" in system else "draft"
 
@@ -124,10 +129,19 @@ class Fake:
         if how == "hang":
             await asyncio.sleep(5)
         payload = json.loads(user)
+        self.payloads.append((stage, payload))
         out: Any
         is_error, subtype, stop, messages = False, "success", "end_turn", 1
         if stage in ("draft", "revise"):
-            out = notebook(self.a1)
+            out = diagram_notebook() if self.dia else notebook(self.a1)
+            if how in ("edit", "dear_edit"):  # a revision that differs from the last one (a new notebook hash)
+                out["cells"][0]["source"] = f"revised {self.n[stage]}"
+            if how == "bare_bad":  # no diagram, no edge claim, and the rule failure of bad_nb
+                out["diagrams"] = []
+                for c in out["cells"]:
+                    c.pop("diagram", None)
+                out["cells"][-3]["items"] = [it for it in out["cells"][-3]["items"]
+                                             if it["id"] != "i2-echo" and it.get("answer", {}).get("type") != "graph"]
             if how == "pair":   # an A1 cell in a run without A1: the rules flag it (skill_unplanned)
                 out = notebook(self.a1)
                 out["cells"].insert(3, copy.deepcopy(next(c for c in notebook()["cells"]
@@ -136,12 +150,25 @@ class Fake:
                 out["cells"][-3]["items"] = [it for it in out["cells"][-3]["items"] if it["id"] != "i2-echo"]
             if how == "arms":
                 out["arms"] = {"con:alpha": "pair"}
+            if how in ("mission", "mission_bare"):  # the drafter obeys A11: far cases on the mission surface, marked
+                for c in out["cells"]:
+                    if c["kind"] == "check":
+                        far = [it for it in c["items"] if it.get("facet") == "far_case"]
+                        for k, it in enumerate(far):
+                            it["far_label"] = "context"
+                            if not (how == "mission_bare" and k == 0):
+                                it["mission"] = True
         elif stage == "fact_check":
             keys = payload["claims"]
             out = {"verdicts": [{"cell": k["cell"], "claim": k["claim"], "verdict": "supported", "spans": ["s2"],
                                  "credibility": 2, "note": "n"} for k in keys]}
             if how == "unsupported":
                 out["verdicts"][0].update(verdict="unsupported", spans=[], credibility=4)
+            if how == "edge_unsupported":  # the first diagram edge is judged unsupported
+                for v in out["verdicts"]:
+                    if v["cell"].startswith("diagram:"):
+                        v.update(verdict="unsupported", spans=[], credibility=4)
+                        break
         elif stage == "adversarial_review":
             out = {"findings": [{"cell": "e-alpha", "claim": None, "blocking": how == "blocking", "text": "t"}]}
         else:
@@ -159,8 +186,10 @@ class Fake:
             text, is_error, subtype = "", True, "error_during_execution"
         if how == "invalid":
             text = "not json"
-        if how in ("budget_flag", "budget_flag_bad", "budget_recovery"):
+        if how in ("budget_flag", "budget_flag_bad", "budget_recovery", "budget_zero_usage"):
             is_error, subtype = True, "error_max_budget_usd"
+        if how == "budget_zero_usage":  # the CLI's budget stop as measured: a complete answer, two messages, zero usage
+            messages = 2
         if how in ("budget_flag_bad", "budget_recovery"):
             text = text[: len(text) // 2]
         if how == "budget_flag_bad":
@@ -173,17 +202,22 @@ class Fake:
         p = PRICES[model]
         in_tokens = math.ceil((len(system) + len(user)) / 2.5)
         cost = (in_tokens * p["cache_write_1h"] + out_tokens * p["output"]) / 1e6
-        if how == "dear":
+        if how in ("dear", "dear_edit", "budget_zero_usage"):
             cost += self.extra
-        return {"text": text, "usage": {"input_tokens": 3, "cache_creation_input_tokens": in_tokens,
-                                        "output_tokens": out_tokens}, "cost": round(cost, 6), "stop_reason": stop,
+        usage = ({"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+                  "output_tokens": 0, "inference_geo": ""} if how in ("budget_zero_usage", "zero_usage_success") else
+                 {"input_tokens": 3, "cache_creation_input_tokens": in_tokens, "output_tokens": out_tokens})
+        return {"text": text, "usage": usage, "cost": round(cost, 6), "stop_reason": stop,
                 "subtype": subtype, "is_error": is_error, "num_turns": 1, "assistant_messages": messages,
                 "thinking_tokens": self.thinking, "wall_s": 0.0}
 
 
 def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None,
-           remeasure: bool = False) -> dict[str, Any]:
-    """The 2026-12-05 configuration, or with `remeasure` the keys driver.prep adds for the re-measure."""
+           remeasure: bool = False, diagrams: int = 0, measure: bool = False,
+           mission: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The 2026-12-05 configuration, or with `remeasure` the keys driver.prep adds for the re-measure, or with
+    `diagrams` the cfg key of ADR-0047 D2 (absent when 0), or with `measure` the cfg key `measure_revise` (ADR-0044
+    D8 rule 3; absent when False)."""
     import yaml
     catalogue = yaml.safe_load((driver.REPO / "spec/fixtures/SRV-SKILLS/skills.yaml").read_text(encoding="utf-8"))
     cfg = {"run_id": run_id, "commit": "dry-run", "cap_usd": cap, "source_dir": str(src), "source_sha256": sha,
@@ -191,14 +225,21 @@ def config(src: Path, run_id: str, cap: float = 8.0, sha: str | None = None,
            "pricing": PRICES}
     if remeasure:
         cfg |= {"prereg": driver.PREREG, "a1": driver.A1, "notebook_cap": driver.NOTEBOOK_CAP}
+    if diagrams:
+        cfg["diagrams"] = diagrams
+    if measure:
+        cfg["measure_revise"] = True
+    if mission is not None:
+        cfg["mission"] = mission
     return cfg
 
 
 def run(tmp: Path, src: Path, run_id: str, script: dict[str, list[str]], cap: float = 8.0,
         sha: str | None = None, extra: float = 0.0, thinking: int | None = 0,
-        remeasure: bool = False) -> tuple[dict[str, Any], Fake]:
-    fake = Fake(script, extra, thinking, a1=not remeasure)
-    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha, remeasure), fake,
+        remeasure: bool = False, diagrams: int = 0, measure: bool = False,
+        mission: dict[str, Any] | None = None) -> tuple[dict[str, Any], Fake]:
+    fake = Fake(script, extra, thinking, a1=not remeasure, dia=diagrams > 0)
+    s = asyncio.run(pipeline.compile_lesson(config(src, run_id, cap, sha, remeasure, diagrams, measure, mission), fake,
                                             tmp / "results" / run_id, tmp / "text" / run_id))
     return s, fake
 
@@ -673,7 +714,626 @@ def remeasure_cases(tmp: Path, src: Path) -> None:
            "prep writes the re-measure configuration")
 
 
+# ---------------------------------------------------------------- diagrams (ADR-0047 D2, D3; cfg key `diagrams`)
+
+DIAGRAMS_ON = 3
+
+
+def diagram_notebook() -> dict[str, Any]:
+    """notebook() with three diagrams: dia:one is shown by e-alpha, dia:two by e-bravo, and dia:three is named by the
+    graph item g-charlie (shown by no cell)."""
+    nb = notebook()
+    cells = {c["id"]: c for c in nb["cells"]}
+    cells["e-alpha"]["diagram"] = "dia:one"
+    cells["e-bravo"]["diagram"] = "dia:two"
+    cells["check"]["items"].append({"id": "g-charlie", "text": "?", "concepts": ["con:charlie"],
+                                   "answer": {"type": "graph", "diagram": "dia:three", "rel": "causes"}})
+
+    def node(i: str) -> dict[str, str]:
+        return {"id": i, "label": i.upper()}
+
+    def edge(i: str, a: str, b: str, rel: str, span: str) -> dict[str, Any]:
+        return {"id": i, "from": a, "to": b, "rel": rel, "cite": {"span": span}}
+
+    nb["diagrams"] = [
+        {"id": "dia:one", "title": "One", "nodes": [node("a"), node("b"), node("c")],
+         "edges": [edge("e1", "a", "b", "causes", "s2"), edge("e2", "b", "c", "part_of", "s3")]},
+        {"id": "dia:two", "title": "Two", "nodes": [node("p"), node("q"), node("r")],
+         "edges": [edge("e1", "p", "q", "produces", "s4"), edge("e2", "q", "r", "flows_to", "s5")]},
+        {"id": "dia:three", "title": "Three", "nodes": [node("m"), node("n"), node("o")],
+         "edges": [edge("e1", "m", "n", "causes", "s6"), edge("e2", "n", "o", "causes", "s6")]},
+    ]
+    return nb
+
+
+def dia_mutations() -> list[tuple[Callable[[dict[str, Any]], None], str]]:
+    """One mutation per diagram rule name; each must give exactly that rule (diagram_rules) on diagram_notebook()."""
+    cell = lambda nb, cid: next(c for c in nb["cells"] if c["id"] == cid)  # noqa: E731
+    dia = lambda nb, did: next(d for d in nb["diagrams"] if d["id"] == did)  # noqa: E731
+    graph = lambda nb: next(i for i in cell(nb, "check")["items"] if i["id"] == "g-charlie")  # noqa: E731
+
+    def node(i: str) -> dict[str, str]:
+        return {"id": i, "label": i.upper()}
+
+    def contrast(i: str, a: str, b: str) -> dict[str, Any]:
+        return {"id": i, "from": a, "to": b, "rel": "contrasts", "cite": {"span": "s4"}}
+
+    return [
+        (lambda nb: dia(nb, "dia:one").update(title=5), "diagram_schema"),
+        (lambda nb: nb["diagrams"].append(copy.deepcopy(dia(nb, "dia:one")) | {"id": "dia:four"}), "diagram_count"),
+        (lambda nb: (cell(nb, "e-alpha").pop("diagram"), dia(nb, "dia:two").update(id="dia:one"),
+                     cell(nb, "e-bravo").update(diagram="dia:one")), "diagram_id_dup"),
+        (lambda nb: dia(nb, "dia:one")["nodes"].extend(node(f"z{k}") for k in range(1, 12)), "node_count"),
+        (lambda nb: dia(nb, "dia:one").update(edges=[]), "edge_count"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(rel="sits_on"), "edge_rel"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(to="a"), "edge_self_loop"),
+        (lambda nb: dia(nb, "dia:one")["edges"].append(dict(dia(nb, "dia:one")["edges"][0], id="e9")), "edge_dup"),
+        (lambda nb: dia(nb, "dia:two")["edges"].extend([contrast("e3", "p", "q"), contrast("e4", "q", "p")]),
+         "contrasts_dup"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].pop("cite"), "edge_uncited"),
+        (lambda nb: cell(nb, "e-bravo").update(diagram="dia:nope"), "cell_diagram_unknown"),
+        (lambda nb: cell(nb, "e-bravo").update(diagram="dia:one"), "diagram_shown_twice"),
+        (lambda nb: (cell(nb, "e-bravo").pop("diagram"), cell(nb, "check").update(diagram="dia:two")),
+         "diagram_on_lab_or_check"),
+        (lambda nb: graph(nb)["answer"].update(diagram="dia:nope"), "graph_diagram_unknown"),
+        (lambda nb: graph(nb)["answer"].update(diagram="dia:one"), "graph_shows_cell_diagram"),
+        (lambda nb: graph(nb)["answer"].update(rel="contrasts"), "graph_rel_contrasts"),
+        (lambda nb: graph(nb)["answer"].update(rel="produces"), "graph_rel_no_edge"),
+        (lambda nb: graph(nb).update(concepts=["con:zulu"]), "graph_concept_not_taught"),
+        (lambda nb: cell(nb, "check")["items"].append(copy.deepcopy(graph(nb)) | {"id": "g-charlie-2"}),
+         "graph_per_concept"),
+        (lambda nb: cell(nb, "check")["items"].extend(
+            copy.deepcopy(graph(nb)) | {"id": i, "concepts": [c]}
+            for i, c in (("g-alpha", "con:alpha"), ("g-bravo", "con:bravo"))), "graph_per_lesson"),
+        # ADR-0047 D2: label limits and charset, diagram-level concept and blank are schema
+        (lambda nb: dia(nb, "dia:one")["nodes"][0].update(label="x" * 61), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(label="y" * 41), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["nodes"][0].update(label="a`b"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(label="a%%b"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["nodes"][0].update(label="a​b"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one")["edges"][0].update(label="a\nb"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one").update(concept="con:zulu"), "diagram_schema"),
+        (lambda nb: dia(nb, "dia:one").update(blank=["zz"]), "diagram_schema"),
+    ]
+
+
+def poke_random(rng: random.Random, x: Any, odd: list[Any]) -> Any:
+    """A copy of x with one random value replaced by a wrongly typed one."""
+    def paths(v: Any, at: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
+        found = [at] if at else []
+        if isinstance(v, dict):
+            for k, w in v.items():
+                found += paths(w, at + (k,))
+        elif isinstance(v, list):
+            for k, w in enumerate(v):
+                found += paths(w, at + (k,))
+        return found
+
+    y = copy.deepcopy(x)
+    target = rng.choice(paths(y))
+    holder = y
+    for k in target[:-1]:
+        holder = holder[k]
+    holder[target[-1]] = rng.choice(odd)
+    return y
+
+
+def fuzz_diagrams(policy: dict[str, Any], rounds: int = 200) -> int:
+    """Wrongly typed values in the model's `diagrams`: build_notebook, the rules, claim_keys and part_chars raise
+    Invalid or return failures, never another exception."""
+    rng = random.Random(20261209)
+    odd: list[Any] = [None, 7, 1.5, True, "x", [], ["s1", "s2"], {}, {"id": "dia:one"}, [{"a": 1}], "dia:one",
+                      {"span": "s2"}, ["dia:one"]]
+    aliases = {f"s{k}": 1 for k in range(1, 13)}
+    base = diagram_notebook()
+
+    def built(x: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        return R.build_notebook(x, aliases, diagrams=True)[:2]
+
+    for _ in range(rounds):
+        for fn in (lambda: R.run_rules(*built(poke_random(rng, base, odd)), policy, diagrams=True),
+                   lambda: R.claim_keys(built(poke_random(rng, base, odd))[0]),
+                   lambda: R.part_chars(built(poke_random(rng, base, odd))[0]),
+                   lambda: R.diagram_rules(built(poke_random(rng, base, odd))[0])):
+            try:
+                fn()
+            except R.Invalid:
+                pass
+            except Exception as e:  # noqa: BLE001
+                where = traceback.extract_tb(e.__traceback__)[-1]
+                expect(False, f"fuzz diagrams: {type(e).__name__}: {e} at {Path(where.filename).name}:{where.lineno}")
+        CHECKS["ok"] += 1
+    return rounds
+
+
+def diagram_cases(tmp: Path, src: Path, runs: dict[str, dict[str, Any]]) -> None:
+    policy = R.a1_policy(config(src, "x")["catalogue"])
+    aliases = {f"s{k}": 1 for k in range(1, 13)}
+    # 1. the key absent: no diagram, control or config tree field in any summary of the baseline scenarios
+    for name, s in runs.items():
+        expect("diagrams" not in s and "controls" not in s and "config_tree" not in s,
+               f"{name}: no diagram keys with the cfg key absent")
+    base = diagram_notebook()
+    # 2. a valid notebook with 3 diagrams and a graph item passes; every edge is a claim key; graph needs the flag
+    expect(R.run_rules(base, [], policy, diagrams=True) == [], "the diagram notebook passes every rule")
+    expect("answer_invalid" in {x["rule"] for x in R.run_rules(base, [], policy)},
+           "a graph answer is refused without diagrams")
+    edge_keys = {(k["cell"], k["claim"]) for k in R.claim_keys(base) if k["cell"].startswith("diagram:")}
+    expect(edge_keys == {(f"diagram:{d}", e) for d in ("dia:one", "dia:two", "dia:three") for e in ("e1", "e2")},
+           "claim keys cover every edge")
+    # 3. one mutation per rule name gives exactly that rule
+    for fn, rule in dia_mutations():
+        nb = copy.deepcopy(base)
+        fn(nb)
+        got = {x["rule"] for x in R.diagram_rules(nb)}
+        expect(got == {rule}, f"diagram rule {rule} alone (got {sorted(got)})")
+        expect(rule in {x["rule"] for x in R.run_rules(nb, [], policy, diagrams=True)}, f"{rule} reaches run_rules")
+    # 4. an unknown edge alias is stripped: edge_uncited; the count before stripping includes it, the claims do not
+    raw = copy.deepcopy(base)
+    raw["diagrams"][0]["edges"][0]["cite"] = {"span": "s999"}
+    nb, strips = R.build_notebook(raw, aliases, diagrams=True)[:2]
+    expect({"cell": "diagram:dia:one", "where": "edge:e1"} in strips, "an unknown edge alias is stripped")
+    expect("edge_uncited" in {x["rule"] for x in R.diagram_rules(nb)}, "the stripped edge gives edge_uncited")
+    expect(nb["_edges_before_strip"] == 6 and sum(1 for k in R.claim_keys(nb) if k["cell"].startswith("diagram:")) == 5,
+           "edges before strip counts it; edge claims do not")
+    # 4b. the limits themselves pass; a node cite with an unknown alias is stripped as a claim cite is
+    edge_ok = copy.deepcopy(base)
+    dia_one = next(d for d in edge_ok["diagrams"] if d["id"] == "dia:one")
+    dia_one["nodes"][0]["label"], dia_one["edges"][0]["label"] = "x" * 60, "y" * 40
+    dia_one.update(concept="con:alpha", blank=["a", "e1"])
+    expect(R.diagram_rules(edge_ok) == [], "labels of 60 and 40 characters, a concept and blank pass")
+    raw = copy.deepcopy(base)
+    raw["diagrams"][0]["nodes"][0]["cite"] = {"span": "s999"}
+    nb, strips = R.build_notebook(raw, aliases, diagrams=True)[:2]
+    expect({"cell": "diagram:dia:one", "where": "node:a"} in strips and "cite" not in nb["diagrams"][0]["nodes"][0],
+           "an unknown node alias is stripped")
+    expect("citation_stripped" in {x["rule"] for x in R.run_rules(nb, strips, policy, diagrams=True)},
+           "a stripped node cite gives citation_stripped")
+    # 5. a fake run with diagrams on (A6): fact_check, review, revise and prerequisites see them; F.json holds them
+    s, f = run(tmp, src, "d05-fake", {"adversarial_review": ["blocking", "ok"]}, diagrams=DIAGRAMS_ON)
+    expect(s["stop"] == "passed" and s["loops"] == 1, "d05 a loop runs with the diagrams on")
+    for stage, payload in f.payloads:
+        if stage in ("fact_check", "adversarial_review", "prerequisites", "revise"):
+            expect(len(payload["notebook"].get("diagrams", [])) == 3, f"d05 {stage} sees the diagrams")
+    final_f = json.loads((tmp / "text" / "d05-fake" / "F.json").read_text(encoding="utf-8"))
+    expect(len(final_f.get("diagrams", [])) == 3 and s["diagrams"]["final_count"] == 3, "d05 F holds 3 diagrams")
+    # 6. an edge judged unsupported starts a loop; all supported: the last report on the final M' supports every edge
+    s6, _ = run(tmp, src, "d06-edge", {"fact_check": ["edge_unsupported", "ok"]}, diagrams=DIAGRAMS_ON)
+    d6 = s6["diagrams"]
+    expect(s6["loops"] == 1 and d6["edge_claims"] == 6 and d6["edge_supported_last"] == d6["edge_claims"],
+           "d06 an unsupported edge loops; the last report supports every edge")
+    expect(d6["edge_verdicts_last"] == {"supported": 6, "unsupported": 0, "contradicted": 0}
+           and d6["last_report_on_final"] is True, "d06 verdict counts on the final M'")
+    shas = [c["nb_sha"] for c in s6["calls"] if c["stage"] == "fact_check"]
+    final_sha = R.sha256_text(json.dumps(pipeline.Run.compact(R.build_notebook(base, aliases, diagrams=True)[0]),
+                                         sort_keys=True))
+    expect(len(shas) == 2 and shas == [final_sha, final_sha],
+           "each valid fact report records the notebook it judged (the fake revise returns the same notebook)")
+    # 7. B7: loop 2's fact_check is refused; a measurement-only fact_check then judges the final M'; if that is
+    # refused too, last_report_on_final is False and the stop is unchanged. The reserves come from a probe run.
+    script7 = {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["blocking", "blocking", "ok"]}
+    s0, _ = run(tmp, src, "d07-rehearsal", {**script7, "revise": ["ok", "edit"]}, cap=1000.0, diagrams=DIAGRAMS_ON)
+    probe = pipeline.Run(config(src, "d07-probe", diagrams=DIAGRAMS_ON), Fake({}, dia=True), tmp / "probe7",
+                         tmp / "probe7-text")
+    n = probe.nb_chars(R.build_notebook(base, aliases, diagrams=True)[0])
+    need2 = probe.planned(["revise", "fact_check", "adversarial_review", "prerequisites"], n)
+    r_pre, r_fc = probe.planned(["prerequisites"], n), probe.planned(["fact_check"], n)
+    expect(stages(s0)[6] == "revise", "d07 the rehearsal's second revise is call 7")
+    spent_before, second_revise = sum(c["total_cost_usd"] for c in s0["calls"][:6]), s0["calls"][6]["total_cost_usd"]
+    # the draft is planned against twice its output cap (compile), so the cap covers that too; `slack` is the cap
+    # above the spend before the second revise, which is what the window below is set against
+    slack = max(need2 + 0.01, probe.planned(["draft", "fact_check", "adversarial_review", "prerequisites"],
+                                            pipeline.STAGES["draft"][1] * 2))
+    cap7 = spent_before + slack
+    for name, left, measured in (("d07-measured", r_pre + r_fc + 0.05, True), ("d07-refused", r_pre + 0.5 * r_fc, False)):
+        s7, _ = run(tmp, src, name, {**script7, "revise": ["ok", "dear_edit"]}, cap=cap7,
+                    extra=slack - second_revise - left, diagrams=DIAGRAMS_ON)
+        expect(s7["stop"] == "budget_refused" and s7["stop_stage"] == "fact_check" and s7["loops"] == 2,
+               f"{name}: loop 2's fact_check is refused")
+        expect(s7["diagrams"]["last_report_on_final"] is measured, f"{name}: the measurement on the final M'")
+        if measured:
+            expect(stages(s7)[-2:] == ["fact_check", "prerequisites"] and s7["calls"][-2]["measure_only"]
+                   and s7["unmeasured"] == [], f"{name}: the measurement-only fact_check runs before prerequisites")
+        else:
+            expect(s7["unmeasured"] == ["fact_check_final:refused"] and s7["prerequisites"] is not None,
+                   f"{name}: a refused measurement is unmeasured; prerequisites still run")
+    # 8. controls: the diagram request, only with the key on
+    # with a1, diagrams, measure_revise and mission all on (unit 04): every control holds, and the measure-only revise
+    # carries the mission too
+    s8, f8 = run(tmp, src, "d08-controls", {"draft": ["mission"]}, diagrams=DIAGRAMS_ON, measure=True, mission=MISSION)
+    expect(s8["controls"] == {"diagram_request": True, "measure_revise": True, "mission_sent": True,
+                              "far_case_on_mission": True}, "controls hold with a1, diagrams, measure_revise, mission on")
+    expect([p for st, p in f8.payloads if st == "revise"][-1].get("mission") == MISSION,
+           "d08 the measure-only revise input holds the mission")
+    # 9. wrongly typed diagrams values
+    fuzz_diagrams(policy)
+    # 10. config_tree (A13) is carried by summary.json, the normal and the source_mismatch writers, only when in cfg
+    cfg = config(src, "a13-tree") | {"config_tree": "0" * 64}
+    asyncio.run(pipeline.compile_lesson(cfg, Fake({}), tmp / "a13" / "results", tmp / "a13" / "text"))
+    expect(json.loads((tmp / "a13" / "results" / "summary.json").read_text())["config_tree"] == "0" * 64,
+           "A13 config_tree in summary.json")
+    mismatch = cfg | {"source_sha256": "0" * 64, "run_id": "a13-mismatch"}
+    asyncio.run(pipeline.compile_lesson(mismatch, Fake({}), tmp / "a13m" / "results", tmp / "a13m" / "text"))
+    expect(json.loads((tmp / "a13m" / "results" / "summary.json").read_text())["stop"] == "source_mismatch"
+           and json.loads((tmp / "a13m" / "results" / "summary.json").read_text())["config_tree"] == "0" * 64,
+           "A13 config_tree on the source_mismatch early return")
+
+
+# ---------------------------------------------------------------- measure_revise (ADR-0044 D8 rule 3; unit 04b)
+
+def measure_revise_cases(tmp: Path, src: Path) -> None:
+    """cfg `measure_revise`: one measurement-only revise after prerequisites, the last call. It never changes the
+    run's stop, never reaches F or the final M', and its Stops go to `unmeasured` (B1, A9, A10)."""
+    base = {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["ok"]}
+    # a compared pair shares its run id (the first prompt line carries it, so costs differ across ids) and its script
+    # 1. the key absent: no measure-only call and no control entry
+    off, _ = run(tmp / "off", src, "mr", base)
+    expect(not any(c.get("measure_only") for c in off["calls"]) and "controls" not in off,
+           "mr01 the key absent: no measure-only revise, no control")
+    # 2. the key on, 0 loops: exactly one extra revise, measure-only, after prerequisites, the last call
+    on, f_on = run(tmp / "on", src, "mr", base, measure=True)
+    expect(stages(on) == ["draft", "fact_check", "adversarial_review", "prerequisites", "revise"]
+           and on["calls"][-1]["measure_only"] and on["stop"] == "passed" and on["loops"] == 0,
+           "mr02 one measure-only revise after prerequisites, the last call")
+    expect(on["controls"] == {"measure_revise": True}, "mr02 controls.measure_revise is True")
+    prereq_cost = [c["total_cost_usd"] for c in on["calls"] if c["stage"] == "prerequisites"]
+    expect(prereq_cost == [c["total_cost_usd"] for c in off["calls"] if c["stage"] == "prerequisites"],
+           "mr02 the prerequisites cost is unchanged")
+    rev_user = [p for st, p in f_on.payloads if st == "revise"][-1]
+    expect(set(rev_user) == {"notebook", "failed_check", "adversarial_review"}
+           and rev_user["failed_check"] == "adversarial_review"
+           and rev_user["adversarial_review"] == {"findings": [{"cell": "e-alpha", "claim": None, "blocking": False,
+                                                              "text": "t"}]},
+           "mr02 the input is the final M' and the last valid review report")
+    text, text_off = tmp / "on" / "text" / "mr", tmp / "off" / "text" / "mr"
+    expect(json.loads((text / "final-M.json").read_text()) == rev_user["notebook"]
+           and (text / "measure-revise.json").exists() and on["calls"][-1]["parts"],
+           "mr02 the output is measure-revise.json; final M' and F are the no-key run's")
+    expect((text / "final-M.json").read_text() == (text_off / "final-M.json").read_text()
+           and (text / "F.json").read_text() == (text_off / "F.json").read_text(),
+           "mr02 final-M.json and F.json are byte-identical to the no-key run")
+    # 3. the key on, 1 loop: a loop's revise ran, so no measure-only call
+    loop, _ = run(tmp / "loop", src, "mr", {**base, "adversarial_review": ["blocking", "ok"]}, measure=True)
+    expect(loop["loops"] == 1 and not any(c.get("measure_only") for c in loop["calls"])
+           and stages(loop)[-1] == "prerequisites" and loop["controls"] == {"measure_revise": True},
+           "mr03 a loop ran: no measure-only revise")
+    # 4. every Stop of the measure-only revise goes to `unmeasured`; stop, status and prerequisites are the no-key run's
+    for code, how in (("void_provider", "transient"), ("truncated", "truncated"), ("stage_failed", "invalid")):
+        s_on, _ = run(tmp / "on4" / code, src, "mr", {**base, "revise": [how]}, measure=True)
+        s_off, _ = run(tmp / "off4" / code, src, "mr", {**base, "revise": [how]})
+        expect((s_on["stop"], s_on["status"], s_on["unmeasured"]) == ("passed", "measured", [f"revise:{code}"]),
+               f"mr04 {code}: unmeasured revise:{code}, the stop unchanged")
+        expect([c["total_cost_usd"] for c in s_on["calls"] if c["stage"] == "prerequisites"]
+               == [c["total_cost_usd"] for c in s_off["calls"] if c["stage"] == "prerequisites"],
+               f"mr04 {code}: the prerequisites cost is unchanged")
+        if code == "truncated":
+            expect(s_on["calls"][-1]["measure_only"] and s_on["calls"][-1]["truncated"] is True,
+                   "mr04 a truncated measure-only revise has truncated True on its row")
+    # 4b. refused: after prerequisites less is left than the revise's reserve; the control still holds (attempted)
+    probe, _ = run(tmp / "r-probe", src, "mr", {**base, "prerequisites": ["dear"]})
+    extra = round(8.0 - probe["total_cost_usd"] - 0.1, 6)
+    r_off, _ = run(tmp / "r-off", src, "mr", {**base, "prerequisites": ["dear"]}, extra=extra)
+    r_on, _ = run(tmp / "r-on", src, "mr", {**base, "prerequisites": ["dear"]}, extra=extra, measure=True)
+    expect((r_on["stop"], r_on["unmeasured"]) == ("passed", ["revise:refused"]) and stages(r_on)[-1] == "prerequisites"
+           and r_on["controls"] == {"measure_revise": True}, "mr04r refused: unmeasured, the stop unchanged")
+    expect(r_on["total_cost_usd"] == r_off["total_cost_usd"], "mr04r a refused call spends nothing")
+    # 5. A10: on the 0-loop run, the filtered summary gives the formula's loop floor; the unfiltered one counts a loop
+    filt = copy.deepcopy(on)
+    filt["calls"] = [c for c in on["calls"] if not (c["stage"] == "revise" and c.get("measure_only"))]
+    expect(evaluate.components(filt)["loop"] == 1.66 and not evaluate.components(filt)["loop_measured"]
+           and evaluate.components(filt)["first_pass"] == evaluate.components(off)["first_pass"],
+           "A10 filtered: loop 1.66, first pass unchanged")
+    unf = evaluate.components(on)
+    expect(unf["loop_measured"] and unf["loop"] != 1.66, "A10 unfiltered: the measure-only revise counts as a loop")
+    # 6. no valid review on the final M': not attempted, `revise:no_review`; the control still holds
+    nr, _ = run(tmp / "noreview", src, "mr", {**base, "adversarial_review": ["truncated"]}, measure=True)
+    expect(nr["unmeasured"] == ["adversarial_review:truncated", "revise:no_review"] and stages(nr)[-1] == "prerequisites"
+           and nr["controls"] == {"measure_revise": True}, "mr06 no valid review: revise:no_review, not attempted")
+    # 7. a truncated draft (no notebook): nothing to revise, recorded; the control holds and the run stays measured
+    t_on, _ = run(tmp / "t-on", src, "mr", {"draft": ["truncated"]}, measure=True)
+    t_off, _ = run(tmp / "t-off", src, "mr", {"draft": ["truncated"]})
+    expect(t_on["controls"] == {"measure_revise": True} and t_on["unmeasured"] == ["revise:no_notebook"]
+           and stages(t_on) == ["draft"], "mr07 a truncated draft: revise:no_notebook, the control holds")
+    expect((t_on["stop"], t_on["status"]) == (t_off["stop"], t_off["status"]) == ("truncated", "measured"),
+           "mr07 stop and status equal the run without the key")
+
+
+def diagram_b7_cases(tmp: Path, src: Path) -> None:
+    """ADR-0047 B7 (review of unit 03): the measurement-only fact_check on the final M' is marked `final_measure`, and
+    a failed one never changes the compile's verdict: a provider void voids the run; a stage_failed or truncated one
+    is `unmeasured` only (the stop and prerequisites stay as without the key; evaluate drops its non-ok rows from F). A final M' with no edge claim is not measured. Without the key, none of it."""
+    loop = {"adversarial_review": ["blocking"], "revise": ["ok", "ok", "bad_nb"]}
+    off, _ = run(tmp, src, "b7-off", {**loop, "fact_check": ["ok"]})
+    expect(off["stop"] == "loop_limit" and off["prerequisites"] is not None
+           and not any("final_measure" in c for c in off["calls"])
+           and not any(u.startswith("fact_check_final") for u in off["unmeasured"]),
+           "b7 without the key: no final measurement, no final_measure row")
+    cases = (("noresult", "void_provider", "fact_check", "void", 1),
+             ("invalid", "loop_limit", None, "measured", 3),
+             ("truncated", "loop_limit", None, "measured", 1))
+    for how, stop, stop_stage, status, attempts in cases:
+        s, _ = run(tmp, src, f"b7-{how}", {**loop, "fact_check": ["ok", "ok", "ok", how]}, diagrams=DIAGRAMS_ON)
+        marked = [c for c in s["calls"] if c.get("final_measure")]
+        expect(s["stop"] == stop and s["status"] == status and s["stop_stage"] == stop_stage,
+               f"b7 {how}: stop {stop}, status {status}")
+        expect(len(marked) == attempts and all(c["stage"] == "fact_check" and c["measure_only"] for c in marked)
+               and sum(1 for c in s["calls"] if c["stage"] == "fact_check" and c.get("final_measure")) == attempts,
+               f"b7 {how}: each attempt is a final_measure measurement-only fact_check")
+        code = {"noresult": "void_provider", "invalid": "stage_failed", "truncated": "truncated"}[how]
+        expect(any(u == f"fact_check_final:{code}" for u in s["unmeasured"]),
+               f"b7 {how}: unmeasured records the stop")
+        expect(s["diagrams"]["last_report_on_final"] is False, f"b7 {how}: rule 3 unmeasured")
+        expect(("prerequisites" in stages(s)) == (status == "measured" and stop == "loop_limit"),
+               f"b7 {how}: prerequisites runs only when the stop is measured and unchanged")
+        if how == "noresult":
+            expect(marked[0]["cost_assumed"] and marked[0]["total_cost_usd"] == marked[0]["bound_usd"],
+                   "b7 noresult: its cost is booked at its bound, and the run is void")
+    # a final M' with no edge claim: no fact_check on it (ADR-0047 A run with no edge claim fails)
+    bare, _ = run(tmp, src, "b7-bare", {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["blocking"],
+                                       "revise": ["ok", "ok", "bare_bad"]}, diagrams=DIAGRAMS_ON)
+    expect(bare["stop"] == "loop_limit" and not any(c.get("final_measure") for c in bare["calls"])
+           and not any(u.startswith("fact_check_final") for u in bare["unmeasured"])
+           and bare["diagrams"]["edge_claims"] == 0 and bare["diagrams"]["last_report_on_final"] is False,
+           "b7 skipped when the final M' has no edge claim")
+
+
+# ---------------------------------------------------------------- the mission (unit 04; ADR-0046 D5, D9; A11, B3, B4)
+
+# A synthetic mission, for this dry run only: no mission file is ever opened. MARKER is the privacy probe (12 characters
+# of the outcome); FAR_SENTENCE is the A11 sentence as the instruction must read.
+MISSION = {"outcome": "Zephyr-Quill is the outcome probe: a learner can explain why the cause holds.",
+           "use_contexts": [{"where": "a weekly review meeting", "how": "as a worked example"}]}
+MARKER = "Zephyr-Quill"
+FAR_SENTENCE = ("The far case's surface comes from `mission`: set its `far_label` to \"context\" and add `\"mission\": true` "
+                "to that item.")
+
+
+def far_items(nb: dict[str, Any]) -> list[dict[str, Any]]:
+    return [it for c in nb["cells"] if c.get("kind") == "check" for it in c.get("items", [])
+            if isinstance(it, dict) and it.get("facet") == "far_case"]
+
+
+def mission_cases(tmp: Path, src: Path) -> None:
+    """cfg `mission` (ADR-0046 D5, A11): the draft and revise user JSON gain the mission, the A1 instruction gains its
+    far-case sentence, and the counts and controls read the far cases on the mission surface. The key absent changes
+    nothing (the baseline check in main). Only counts reach the numbers: never the mission text or its sha256 (B4)."""
+    base = {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["ok"]}
+    # 1. the key absent: no mission field in the summary, the controls or a call, and no far-case sentence
+    off, f_off = run(tmp / "ms-off", src, "ms", base)
+    expect("mission" not in off and "controls" not in off and not any("mission_sent" in c for c in off["calls"])
+           and not any(FAR_SENTENCE in s for _, _, s in f_off.caps), "ms01 the key absent: no mission field or sentence")
+    # 2. the key on, with a loop: every draft and revise user JSON holds the mission, no other stage's does
+    loop, f_loop = run(tmp / "ms-loop", src, "ms",{**base, "fact_check": ["unsupported", "ok"]}, mission=MISSION)
+    expect(loop["stop"] == "passed" and stages(loop).count("revise") == 1, "ms02 one loop, then passed")
+    expect([st for st, p in f_loop.payloads if "mission" in p] == [st for st, _ in f_loop.payloads
+                                                                  if st in ("draft", "revise")]
+           and all(p["mission"] == MISSION for _, p in f_loop.payloads if "mission" in p),
+           "ms02 every draft and revise input holds the mission; no other stage does")
+    expect(all(FAR_SENTENCE in s for st, _, s in f_loop.caps if st in ("draft", "revise"))
+           and not any(FAR_SENTENCE in s for st, _, s in f_loop.caps if st not in ("draft", "revise")),
+           "ms02 the A1 far-case sentence is in the draft and revise instructions only")
+    expect(all(c.get("mission_sent") is True for c in loop["calls"] if c["stage"] in ("draft", "revise"))
+           and not any("mission_sent" in c for c in loop["calls"] if c["stage"] not in ("draft", "revise")),
+           "ms02 mission_sent is recorded per draft and revise call, and only there")
+    expect(loop["controls"] == {"mission_sent": True, "far_case_on_mission": False},
+           "ms02 controls: the mission was sent; no far case on it")
+    expect(loop["mission"] == {"keys": ["outcome", "use_contexts"], "outcome_chars": len(MISSION["outcome"]),
+                               "use_contexts": 1, "bytes": len(json.dumps(MISSION, ensure_ascii=False).encode("utf-8")),
+                               "far_cases": 4, "far_cases_on_mission": 0}, "ms02 summary: counts only")
+    # the reserves: a draft or revise reserve counts the mission's characters (every later one, non-blocking)
+    r_on = pipeline.Run(config(src, "ms-res", mission=MISSION), Fake({}), tmp / "n", tmp / "t")
+    r_off = pipeline.Run(config(src, "ms-res"), Fake({}), tmp / "n", tmp / "t")
+    n = 1000
+    for r in (r_on, r_off):
+        fixed = len(r.head) + len(r.source) + len(R.PREAMBLE)
+        for st in ("draft", "revise"):
+            extra = pipeline.REPORT_CHARS if st == "revise" else 0
+            expect(r.planned([st], n) == r.reserve(st, fixed + len(r.instructions[st]) + n + extra + r.mission_chars)[0],
+                   f"ms02 planned {st} counts the mission's characters (key {'on' if r is r_on else 'off'})")
+    expect(r_on.mission_chars == len(json.dumps(MISSION, ensure_ascii=False)) and r_off.mission_chars == 0,
+           "ms02 the mission's characters are the JSON of the mission, and 0 without the key")
+    # 3. the drafter obeys A11: every far case is on the mission surface, the counts agree, F holds no marker
+    obeys, _ = run(tmp / "ms-obeys", src, "ms", {**base, "draft": ["mission"]}, mission=MISSION)
+    text = tmp / "ms-obeys" / "text" / "ms"
+    expect(obeys["stop"] == "passed" and obeys["controls"] == {"mission_sent": True, "far_case_on_mission": True},
+           "ms03 passed; both controls hold")
+    expect(obeys["mission"]["far_cases"] == obeys["mission"]["far_cases_on_mission"] == 4,
+           "ms03 far_cases equals far_cases_on_mission, and is 4")
+    expect(all(it.get("mission") is True and it.get("far_label") == "context"
+               for it in far_items(json.loads((text / "final-M.json").read_text(encoding="utf-8")))),
+           "ms03 the final M' keeps the marker on every far case")
+    expect(len(far_items(json.loads((text / "F.json").read_text(encoding="utf-8")))) == 4
+           and not any("mission" in it for it in far_items(json.loads((text / "F.json").read_text(encoding="utf-8")))),
+           "ms03 F keeps its four far cases and holds no mission marker")
+    # 4. one far case without the marker: far_case_on_mission is False, and the driver voids on that control
+    bare, _ = run(tmp / "ms-bare", src, "ms",{**base, "draft": ["mission_bare"]}, mission=MISSION)
+    expect(bare["controls"] == {"mission_sent": True, "far_case_on_mission": False}
+           and (bare["mission"]["far_cases"], bare["mission"]["far_cases_on_mission"]) == (4, 3),
+           "ms04 one far case unmarked: 3 of 4 on the mission; control False")
+    spec = importlib.util.spec_from_file_location("lib_driver", driver.REPO / "spikes" / "_lib" / "driver.py")
+    assert spec is not None and spec.loader is not None
+    lib = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lib)
+    prereg = {"tag": bare["prereg"], "kind": "compile", "source_sha256": bare["source_sha256"],
+              "controls": ["mission_sent", "far_case_on_mission"]}
+    expect(lib.voids(bare, prereg) == ["control:far_case_on_mission"], "ms04 the driver voids: control:far_case_on_mission")
+    expect(lib.voids(obeys, prereg) == [], "ms04 a run whose drafter obeys is not voided")
+    # 5. A1 off: the mission is sent, there is no far case, and the far-case control is False
+    cfg_a1 = config(src, "ms-a1off", mission=MISSION)
+    cfg_a1["a1"] = False
+    a1off = asyncio.run(pipeline.compile_lesson(cfg_a1, Fake(base, a1=False), tmp / "ms-a1off" / "results" / "ms-a1off",
+                                                tmp / "ms-a1off" / "text" / "ms-a1off"))
+    expect(a1off["stop"] == "passed" and a1off["mission"]["far_cases"] == 0
+           and a1off["controls"] == {"mission_sent": True, "far_case_on_mission": False},
+           "ms05 A1 off: the mission is sent, no far case, the control is False")
+    # 6. privacy (B4): no file the run wrote holds the mission's text, a fragment of it, or its sha256
+    digest = hashlib.sha256(json.dumps(MISSION, ensure_ascii=False).encode("utf-8")).hexdigest()
+    names: set[str] = set()
+    for sub, run_id in (("ms-off", "ms"), ("ms-loop", "ms"), ("ms-obeys", "ms"), ("ms-bare", "ms"),
+                        ("ms-a1off", "ms-a1off")):
+        for p in (tmp / sub / "results" / run_id).rglob("*"):
+            if p.is_file():
+                names.add(p.name)
+                body = p.read_text(encoding="utf-8")
+                expect(MARKER not in body and MISSION["use_contexts"][0]["where"] not in body and digest not in body,
+                       f"ms06 {p.name} holds no mission text and no sha256 of it")
+    expect({"calls.jsonl", "steps.jsonl", "summary.json"} <= names, "ms06 the privacy grep covered calls, steps and summary")
+
+
+# ---------------------------------------------------------------- the A1 control (unit 06, B5)
+
+def a1_control_cases(tmp: Path, src: Path) -> None:
+    """controls.a1_instruction exists only when cfg `a1` is true (the key absent or false keeps the baseline's
+    summaries). It depends on the harness alone: cfg a1 on, 4 concepts, the A1 block in the draft prompt. It holds
+    whatever the model drafts; the planned count is judged by rule 4 only, never by this control (B5)."""
+    base = {"draft": ["ok"], "fact_check": ["ok"], "adversarial_review": ["ok"]}
+    for name, draft in (("valid", "ok"), ("bad", "bad_nb"), ("pair", "pair")):
+        cfg = config(src, f"a1-{name}")
+        cfg["a1"] = True
+        s = asyncio.run(pipeline.compile_lesson(cfg, Fake({**base, "draft": [draft]}, a1=True),
+                                                tmp / "results" / f"a1-{name}", tmp / "text" / f"a1-{name}"))
+        expect(s["controls"]["a1_instruction"] is True,
+               f"a1 control: a1 on holds whatever the model drafts ({name})")
+    cfg = config(src, "a1-off")
+    cfg["a1"] = False
+    off = asyncio.run(pipeline.compile_lesson(cfg, Fake(base, a1=False), tmp / "results" / "a1-off",
+                                              tmp / "text" / "a1-off"))
+    expect("a1_instruction" not in (off.get("controls") or {}),
+           "a1 control: cfg a1 off writes no a1_instruction entry")
+    absent, _ = run(tmp / "a1-absent", src, "a1-absent", base)
+    expect("a1_instruction" not in (absent.get("controls") or {}), "a1 control: the key absent writes none")
+
+
+# ---------------------------------------------------------------- the harness baseline (review A12)
+
+BASELINE = Path(__file__).with_name("dryrun_baseline.json")
+
+
+class Recording(Fake):
+    """A Fake that fingerprints every provider call before it answers."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.prints: list[str] = []
+
+    async def __call__(self, model: str, system: str, user: str, cap: int, budget: float) -> dict[str, Any]:
+        text = json.dumps([model, system, user, cap, budget], sort_keys=True, ensure_ascii=False)
+        self.prints.append(hashlib.sha256(text.encode("utf-8")).hexdigest())
+        return await super().__call__(model, system, user, cap, budget)
+
+
+# ---------------------------------------------------------------- a budget stop with all-zero usage
+
+def budget_zero_cases(tmp: Path, src: Path) -> None:
+    """A CLI budget stop (error_max_budget_usd) can return a complete answer, all-zero usage and a correct cost
+    (principle-pair-retest seq 6). The output count is then bounded by the cost: output_tokens_max = floor(cost / the
+    output price), and the row is not truncated unless that bound reaches the cap. Outside scenarios(): the fingerprint
+    baseline (dryrun_baseline.json) does not cover these runs, and no baseline key changes."""
+    E = evaluate
+    out_price = PRICES["claude-opus-5-5"]["output"]
+    # r19: a complete zero-usage revise is accepted; the row says the usage is missing and carries the bound
+    s, _ = run(tmp, src, "r19-zero-revise", {"draft": ["bad_nb"], "revise": ["budget_zero_usage"]})
+    rv = [c for c in s["calls"] if c["stage"] == "revise"]
+    expect(s["stop"] == "passed" and len(rv) == 1 and rv[0]["outcome"] == "ok",
+           "r19 a complete zero-usage revise is accepted")
+    row = rv[0]
+    expect(row.get("usage_missing") is True and row["output_tokens"] is None and row["thinking_tokens"] is None,
+           "r19 usage_missing: output and thinking tokens are not counted as 0")
+    expect(row["output_tokens_max"] == math.floor(row["total_cost_usd"] * 1e6 / out_price)
+           and 0 < row["output_tokens_max"] < row["max_output_tokens"] and row["truncated"] is False,
+           "r19 output_tokens_max = floor(cost x 1e6 / output price), below the cap: not truncated")
+    expect(row["truncation_unknown"] is True and row["max_budget_usd"] >= row["max_output_tokens"] * out_price / 1e6,
+           "r19 end_turn under a budget at or above cap x output price: truncation unknown, not cut")
+    expect(not any(c.get("usage_missing") for c in s["calls"] if c is not row),
+           "r19 only the zero-usage row carries usage_missing")
+    v = E.run_verdict(s, 0.5)
+    expect(all(x["seq"] != row["seq"] for x in v["extrapolation"]) and v["headroom"]["notebook_output_max"] is not None
+           and v["headroom"]["notebook_output_max"] > 0 and v["checks"]["extrapolation_fits"] is True,
+           "r19 evaluator: no extrapolation entry for the zero-usage revise; its bound judges rule 3 and is reported")
+    # r20: the bound reaches the revise's cap on an end_turn answer, under a budget at or above cap x output price
+    # (32,000 at 20 $/M is $0.64): the stop cannot tell a complete answer from a recovery behind it, so the call is
+    # not cut, its truncation is unknown, and rule 2 is undecided (not failed)
+    s, _ = run(tmp, src, "r20-zero-cap", {"draft": ["bad_nb"], "revise": ["budget_zero_usage"]}, extra=0.7)
+    row = next(c for c in s["calls"] if c["stage"] == "revise")
+    expect(row["usage_missing"] is True and row["output_tokens_max"] >= row["max_output_tokens"]
+           and row["max_budget_usd"] >= row["max_output_tokens"] * out_price / 1e6 and row["truncated"] is False
+           and row["truncation_unknown"] is True and s["stop"] == "passed",
+           "r20 end_turn, bound at the cap, budget at or above cap x price: not cut, truncation unknown, run passed")
+    v = E.run_verdict(s, 0.5)
+    expect(v["checks"]["no_notebook_truncation"] is None and row["seq"] not in v["truncated_calls"],
+           "r20 evaluator: rule 2 is undecided, and the call is not in the truncated list")
+    # (e): rule 3 on a bound over the cap is undecided; on a measured count over the cap it fails; a bound that fits holds
+    over = {"stage": "revise", "usage_missing": True, "measurable": True, "extrapolated_10": 40000}
+    expect(E.fits_verdict([over], E.OUT_CAP) is None and E.fits_verdict([{**over, "usage_missing": False}], E.OUT_CAP)
+           is False and E.fits_verdict([{**over, "extrapolated_10": 1000}], E.OUT_CAP) is True,
+           "(e) rule 3: a bound over the cap is undecided, a counted one over the cap fails, a fitting bound holds")
+    # r21: a complete success with zero usage and a cost is not a budget stop: the row is unchanged
+    s, _ = run(tmp, src, "r21-zero-success", {"draft": ["bad_nb"], "revise": ["zero_usage_success"]})
+    row = next(c for c in s["calls"] if c["stage"] == "revise")
+    expect(row["outcome"] == "ok" and row["output_tokens"] == 0
+           and not any(k in row for k in ("usage_missing", "output_tokens_max", "truncation_unknown")),
+           "r21 a success with zero usage is not usage_missing: its row keeps the baseline's keys")
+    # (a)-(d): the decision on a usage_missing call (pipeline.budget_zero_truncation): cap x price is the threshold
+    # ($0.64 for 32,000 at $20/M; $1.28 for 64,000)
+    small, large = 0.01, 1.0
+    expect(pipeline.budget_zero_truncation("end_turn", 40000, 32000, small, 20.0) == (False, False),
+           "(a) end_turn, bound at the cap, small budget: not truncated, not unknown (rule 2 then holds)")
+    expect(pipeline.budget_zero_truncation("max_tokens", 100, 32000, small, 20.0) == (True, False)
+           and pipeline.budget_zero_truncation("max_tokens", 100, 32000, large, 20.0) == (True, False),
+           "(b) max_tokens: truncated, at any budget")
+    expect(pipeline.budget_zero_truncation(None, 40000, 32000, small, 20.0) == (True, False),
+           "(c) no stop_reason, bound at the cap, small budget: truncated")
+    expect(pipeline.budget_zero_truncation("end_turn", 70000, 64000, 1.28, 20.0) == (False, True)
+           and pipeline.budget_zero_truncation("end_turn", 70000, 64000, 1.27, 20.0) == (False, False),
+           "(d) end_turn, budget at or above $1.28 (64,000 at $20/M): truncation unknown; below it: not unknown")
+    print(json.dumps({"budget_zero_usage": "PASS"}))
+
+
+def scrub(x: Any) -> Any:
+    """A summary without run ids, wall times and paths."""
+    if isinstance(x, dict):
+        return {k: scrub(v) for k, v in x.items() if k not in ("run_id", "wall_s") and not k.endswith(("path", "dir"))}
+    if isinstance(x, list):
+        return [scrub(v) for v in x]
+    return x
+
+
+def fingerprints() -> dict[str, list[str]]:
+    """Every provider call of every fake scenario that main drives, in call order, keyed by run id; and under
+    `<run id>:summary` the sha256 of that run's summary. Runs at $0 in a temp dir. Its own checks are not counted:
+    main counts the scenarios it drives."""
+    global Fake, run
+    got: dict[str, list[str]] = {}
+    real_fake, real_run, checks = Fake, run, CHECKS["ok"]
+
+    def traced(tmp: Path, src: Path, run_id: str, script: dict[str, list[str]], *args: Any,
+               **kwargs: Any) -> tuple[dict[str, Any], Fake]:
+        expect(run_id not in got, f"baseline: run id {run_id} is unique")
+        s, f = real_run(tmp, src, run_id, script, *args, **kwargs)
+        assert isinstance(f, Recording)
+        got[run_id] = f.prints
+        digest = hashlib.sha256(json.dumps(scrub(s), sort_keys=True, ensure_ascii=False).encode("utf-8"))
+        got[f"{run_id}:summary"] = [digest.hexdigest()]
+        return s, f
+
+    Fake, run = Recording, traced
+    try:
+        with tempfile.TemporaryDirectory(prefix="prereq-cost-base-") as t:
+            tmp = Path(t)
+            src = tmp / "source"
+            synthetic_source(src)
+            scenarios(tmp, src)
+            remeasure_cases(tmp, src)
+    finally:
+        Fake, run, CHECKS["ok"] = real_fake, real_run, checks
+    return got
+
+
 def main() -> None:
+    if "--write-baseline" in sys.argv:
+        BASELINE.write_text(json.dumps(fingerprints(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps({"baseline_written": BASELINE.name}))
+        return
     with tempfile.TemporaryDirectory(prefix="prereq-cost-dry-") as t:
         tmp = Path(t)
         src = tmp / "source"
@@ -686,8 +1346,20 @@ def main() -> None:
         evaluator_cases(runs)
         driver_cases(tmp, runs)
         remeasure_cases(tmp, src)
-        summaries = list((tmp / "results").glob("*/summary.json"))
+        diagram_cases(tmp, src, runs)
+        diagram_b7_cases(tmp, src)
+        measure_revise_cases(tmp, src)
+        mission_cases(tmp, src)
+        a1_control_cases(tmp, src)
+        budget_zero_cases(tmp, src)
+        summaries =list((tmp / "results").glob("*/summary.json"))
         n_calls = sum(len(json.loads(p.read_text())["calls"]) for p in summaries)
+    expect(BASELINE.exists(), "dryrun_baseline.json is missing: run dryrun.py --write-baseline")
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
+    got = fingerprints()
+    expect(set(got) == set(baseline), "baseline: the scenario set matches dryrun_baseline.json")
+    for key in sorted(baseline):
+        expect(got[key] == baseline[key], f"baseline: {key} changed (provider call or summary)")
     print(json.dumps({"dry_run": "PASS", "checks": CHECKS["ok"], "fake_runs": len(summaries),
                       "fake_model_calls": n_calls, "rule_mutations": n_rules, "fuzz_rounds": n_fuzz,
                       "network": False, "keychain": False, "spend_usd": 0}))

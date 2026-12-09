@@ -1,0 +1,25 @@
+{
+  "task": "V.spike.principle-pair-retest",
+  "tag": "pp-retest-2026-12-09",
+  "permission": ["principle_pair_cost_by_agent"],
+  "funding": "live_runs_usd",
+  "kind": "compile",
+  "run_cap_usd": 8.0,
+  "lifetime_cap_usd": 16.0,
+  "runs": 2,
+  "voids_allowed": 1,
+  "stop_after_fail": true,
+  "source_sha256": "5a1972c8427750de9af371eba3dd45fa67a431077cc91f34323cdc8a99f3c0b4",
+  "source_pages": 25,
+  "inputs": [
+    "spec/fixtures/SRV-SKILLS/skills.yaml",
+    "spec/fixtures/SRV-AGENT/pricing.yaml",
+    "spikes/compile-cost/lesson-L02.json"
+  ],
+  "clean_paths": ["spikes/principle-pair-retest", "spikes/prerequisites-cost", "spikes/_lib"],
+  "dirty_allowed": [],
+  "cfg": {"a1": true, "notebook_cap": 64000, "measure_revise": true},
+  "controls": ["measure_revise", "a1_instruction"],
+  "mission_required": false,
+  "requires": null
+}

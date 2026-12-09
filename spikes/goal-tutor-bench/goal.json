@@ -1,0 +1,5 @@
+{"statement": "Разобраться в устройстве блокчейна настолько, чтобы самостоятельно оценивать, подходит ли он для задачи, и объяснять выбор команде.",
+ "outcome": null, "why": null, "evidence": null, "experience": null, "obstacle": null, "if_then": null,
+ "use_contexts": [{"where": "работа бэкенд-разработчиком", "how": "оценка архитектурных решений с распределённым реестром и обсуждение их с командой"}],
+ "goal_kind": null, "self_level": null, "focus_lessons": [], "skip_lessons": [],
+ "consent": {"tutor": true, "compile": false}}

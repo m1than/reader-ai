@@ -1,0 +1,26 @@
+{
+  "task": "V.spike.mission-cost",
+  "tag": "mission-cost-2026-12-09",
+  "permission": ["mission_cost_by_agent", "paid_followups_confirm"],
+  "funding": "live_runs_usd",
+  "kind": "compile",
+  "run_cap_usd": 8.0,
+  "lifetime_cap_usd": 8.0,
+  "runs": 1,
+  "voids_allowed": 1,
+  "stop_after_fail": true,
+  "source_sha256": "5a1972c8427750de9af371eba3dd45fa67a431077cc91f34323cdc8a99f3c0b4",
+  "source_pages": 25,
+  "inputs": [
+    "spec/fixtures/SRV-SKILLS/skills.yaml",
+    "spec/fixtures/SRV-AGENT/pricing.yaml",
+    "spikes/compile-cost/lesson-L02.json"
+  ],
+  "clean_paths": ["spikes/mission-cost", "spikes/prerequisites-cost", "spikes/_lib"],
+  "dirty_allowed": [],
+  "cfg": {"a1": true, "notebook_cap": 64000, "measure_revise": false},
+  "controls": ["mission_sent", "far_case_on_mission", "a1_instruction"],
+  "mission_required": true,
+  "requires": {"task": "V.spike.principle-pair-retest", "result_prefix": "pass"},
+  "same_harness_as": "V.spike.diagram-cost"
+}

@@ -4,6 +4,7 @@
 #
 #   bash e2e/live/slice.sh --config PATH --out DIR [--steps LIST] [--no-ingest] [--reset-owner-passkeys]
 #                          [--tutor-bench-dir DIR] [--tutor-bench-from N] [--tutor-bench-dry]
+#                          [--tutor-bench-goal FILE] [--tutor-bench-framing off|all]
 #
 #   --steps   default: routes,import,embed,bench,compile,lesson,tutor,ui,auth,signup,manage (see
 #             e2e/web/live/owner.slice.ts). `routes` alone, `bench`, `ui`, `auth`, `signup` or `manage` spends nothing
@@ -13,6 +14,12 @@
 #             about 40 × $0.046 ≈ $1.8, at most 40 × $0.30 (the driver stops before a question that could take the
 #             spend recorded in --tutor-bench-dir over $12), stopping at the $3 daily cap.
 #   --tutor-bench-dry  tutor-bench reads only its predictor (POST /api/find) for the 40 questions; asks nothing ($0).
+#   --tutor-bench-goal FILE  the goal steps (goal_tutor_revision, NFR-TUTOR-3). `tutor-bench-goal` approves FILE as the
+#             course's synthetic goal ($0, precondition: no goal versions, draft or re-ask); `tutor-bench-restore` deletes
+#             it again behind a guard ($0, in its own invocation, since the delete needs a session under 600 s old). Each is
+#             its own --steps run. Neither spends.
+#   --tutor-bench-framing off|all  the bench's goal arm: `off` (no goal version on the course), `all` (the approved
+#             synthetic goal is current). tutor-bench checks it before any ask and writes goal-sidecar-<stamp>.json.
 #   --tutor-bench-dir  where tutor-bench keeps one record file per run (default: OUT), resolved to an absolute path
 #             and refused inside the repository (record files are numbers only, but stay with the run's outputs);
 #             point day 2 at day 1's directory to resume: only questions not yet recorded there are asked, and the
@@ -32,7 +39,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-USAGE="usage: $0 --config PATH --out DIR [--steps LIST] [--no-ingest] [--reset-owner-passkeys] [--tutor-bench-dir DIR] [--tutor-bench-from N] [--tutor-bench-dry]"
+USAGE="usage: $0 --config PATH --out DIR [--steps LIST] [--no-ingest] [--reset-owner-passkeys] [--tutor-bench-dir DIR] [--tutor-bench-from N] [--tutor-bench-dry] [--tutor-bench-goal FILE] [--tutor-bench-framing off|all]"
 CONFIG=""
 STEPS="routes,import,embed,bench,compile,lesson,tutor,ui,auth,signup,manage"
 OUT=""
@@ -50,6 +57,12 @@ while (($#)); do
     --tutor-bench-dir) BENCH_DIR="$2"; shift 2 ;;
     --tutor-bench-from) [[ "$2" =~ ^[0-9]+$ ]] || { echo "$USAGE" >&2; exit 2; }; export READER_TUTOR_BENCH_FROM="$2"; shift 2 ;;
     --tutor-bench-dry) export READER_TUTOR_BENCH_DRY=1; shift ;;
+    --tutor-bench-goal)
+      [[ -n "${2:-}" && -f "$2" ]] || { echo "--tutor-bench-goal: FILE must exist" >&2; exit 2; }
+      export READER_TUTOR_BENCH_GOAL="$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")"; shift 2 ;;
+    --tutor-bench-framing)
+      [[ "${2:-}" == off || "${2:-}" == all ]] || { echo "$USAGE" >&2; exit 2; }
+      export READER_TUTOR_BENCH_FRAMING="$2"; shift 2 ;;
     *) echo "$USAGE" >&2; exit 2 ;;
   esac
 done

@@ -6,7 +6,13 @@
 #   blocked tasks carry `reason` and `ask` (what the owner must do); done tasks carry `pr` and, for spikes, `result`.
 
 budget:
-  live_runs_usd: 90      # Agent SDK credit the agent may spend on spikes and live checks before stage 9; owner can raise
+  live_runs_usd: 100     # Agent SDK credit the agent may spend on spikes and live checks before stage 9; owner can raise. Owner 2026-12-09 (in the session, "Поднять до $100"): 90 -> 100 for the four paid follow-ups (M3, diagram-cost, principle-pair re-test, mission-cost; caps sum $46)
+  goal_tutor_bench_by_agent: "owner 2026-12-09 (in the session, 'Все три'): the agent may run the M3 goal tutor bench (V.goal-tutor-bench: two bench runs, arms off and all, through reader up and e2e/live/slice.sh's tutor-bench step) after its pre-registration has deep-reviewer approval; at most $6 in total from live_runs_usd, each run recorded in the ledger."
+  principle_pair_cost_by_agent: "owner 2026-12-09 (in the session, 'Все три'): the agent may run the principle-pair-cost re-test (A1 on, 64,000 cap; its own runner under spikes/, named in its pre-registration) after deep-reviewer approval of a new dated pre-registration; Keychain read inside the spike container only (never printed); lifetime cap $16 from live_runs_usd, recorded in the ledger. Replaces what was left of prereq_cost_by_agent for this test."
+  mission_cost_by_agent: "owner 2026-12-09 (in the session, 'Все три'): the agent may run the mission-cost spike (ADR-0046 D9; only after the principle-pair re-test has passed) after deep-reviewer approval of its pre-registration; Keychain read inside the spike container only (never printed); cap $8 from live_runs_usd, recorded in the ledger."
+  paid_followups_confirm: "owner 2026-12-09 (in the session, 'Подтверждаю'): (1) diagram_cost_by_agent and mission_cost_by_agent cover spikes/diagram-cost/run.sh and spikes/mission-cost/run.sh; (2) V.goal-tutor's code review by deep-reviewer (Opus) instead of Luna; (3) goal_tutor_bench_by_agent rises to $6.30 if M3 run 1 spends more than $2.85; (4) a joint diagrams + A1 run is decided later; (5) the mission file is ~/reader-live/mission.md (outside the repository, recorded by sha256 only; absent on 2026-12-09, so mission-cost waits for it)."
+  paid_followups_answers: "owner 2026-12-09 (in the session): (O4) the Bashir course has no goal, goal draft or re-ask, so the M3 bench may run; (mission) 'сам примерно создай': the agent drafted ~/reader-live/mission.md (outside the repository; ADR-0046 D5 shape); (G2) the owner's diagram ratings and mission-cost's G2 flags are deferred ('пока не делаем'), so mission-cost's line 3 stays undecided until the owner flags; PR #56 opened by the owner."
+  provider_token_note: "owner 2026-12-09 (in the session, 'Оставить до конца'): the dedicated phase C token stays in the Keychain item reader-ai/claude-oauth-token until the four paid follow-ups are done; the agent tells the owner when, and the owner revokes it."
   daily_cap_usd: { date: 2026-11-20, usd: 40, by: owner }   # "only 40 dollars for the full flow run today"
   compile_cap_usd: { usd: 8, per: "one lesson compile (all stages)", date: 2026-11-22, by: owner,
     why: "owner 'accept everything' on the compile budget; spike L02 cost $2.42–$2.97 per run, $8 matches the spike's own cap" }
@@ -35,7 +41,7 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 50.645514   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn
+  spent_usd: 69.501995 # total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
                          # (+ V.spike.prerequisites-cost re-measure 4.586662, 2026-12-06)
                          # (+ V.spike.thinking-probe probe 3 0.009116, 2026-12-06)
                          # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
@@ -208,6 +214,11 @@ budget:
           reused, draft 0.941228 / fact_check 0.348106 / revise 1.179872 / fact_check 0.244701; ended
           budget_exhausted (refusal loop_cap_task: the draft task budget refuses loop 2, FR-PIPELINE-13), so G2 was
           not reached" }
+    - { task: V.spike.principle-pair-retest, usd: 2.824860, date: 2026-12-09, funding: live_runs_usd, what: "pp-retest-2026-12-09 run 20261209T161656Z (principle_pair_cost_by_agent): passed; results/20261209T161656Z" }
+    - { task: V.spike.principle-pair-retest, usd: 4.454028, date: 2026-12-09, funding: live_runs_usd, what: "pp-retest-2026-12-09 run 20261209T162429Z (principle_pair_cost_by_agent): passed; results/20261209T162429Z" }
+    - { task: V.spike.diagram-cost, usd: 3.298172, date: 2026-12-09, funding: live_runs_usd, what: "diagram-cost-2026-12-09 run 20261209T165821Z (diagram_cost_by_agent): passed; results/20261209T165821Z" }
+    - { task: V.spike.diagram-cost, usd: 2.410743, date: 2026-12-09, funding: live_runs_usd, what: "diagram-cost-2026-12-09 run 20261209T170730Z (diagram_cost_by_agent): passed; results/20261209T170730Z" }
+    - { task: V.spike.mission-cost, usd: 3.154783, date: 2026-12-09, funding: live_runs_usd, what: "mission-cost-2026-12-09 run 20261209T183201Z (mission_cost_by_agent): passed; results/20261209T183201Z" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2860,16 +2871,33 @@ tasks:
       what: "ADR-0046 D9 M3 outcome B (SRV-TUTOR NFR-TUTOR-3 as revised by goal_tutor_revision): the 40-question bench
         twice on two UTC days, goal_framing `all` with a synthetic goal pre-registered before the run, and `off`;
         lost − gained ≤ 2 lets the owner switch the framing to `m3`. Paid (two runs, each under the $3.00 tutor daily
-        cap); the owner's go" }
+        cap); the owner's go",
+      branch: V/m3-bench,
+      worktree: "../reader-ai-m3 (git worktree add ../reader-ai-m3 -b V/m3-bench <commit>; every command and commit of
+        both days from there; spikes/goal-tutor-bench/README.md 'Own worktree and branch')",
+      review: "2026-12-09: V.goal-tutor and V.goal-obs-auth code review by deep-reviewer (Opus) instead of Luna (owner,
+        paid_followups_confirm (2)): round 1 changes (2 test gaps), fixed 35f506c7, round 2 approve; 65 goal tests, 0
+        skipped. Bench steps (unit 08b, 85d3cec4 + d07c7038) and the pre-registration (815b15be, 93258edc, ce5a3655):
+        deep-reviewer (Opus) approve. approved_tree is recorded on the M3 worktree's own commit, at day 1",
+      waits_for: "the owner (O4): whether the Bashir course has goal versions, a goal draft or an open re-ask; the bench
+        refuses to start otherwise, since it cannot restore them" }
   - { id: V.spike.goal-route-order, stage: 6, kind: spike, status: todo,
       needs: [V.owner.adr-0046, V.spike.learner-rules-1b, S6.SRV-LEARNER],
       what: "ADR-0046 Decision 9, slice 2: $0 simulation on the learner-rules harness after part 1b, at the owner's
         cap and order; focus shares 10/30/60%; decides O1 (tie-break) vs O2 (second key)" }
-  - { id: V.spike.mission-cost, stage: V, kind: spike, status: todo,
-      needs: [V.owner.adr-0046, V.spike.principle-pair-cost],
+  - { id: V.spike.mission-cost, stage: V, kind: spike, status: in_progress,
+      needs: [V.owner.adr-0046, V.spike.principle-pair-retest],
       what: "ADR-0046 Decision 9: one L02 run with A11 mission far cases forced to the mission surface, after
         principle-pair-cost; $8 cap; needs budget.live_runs_usd raised (caps $16 + $1 + $8 = $25 against $23.32 left);
-        the owner's mission text and far cases stay out of the repository" }
+        the owner's mission text and far cases stay out of the repository",
+      approved_tree: 9c8d025db0364b84b9f9fa2a8dd032de7ad3748c31800baa4293a089eb741566,
+      approved_harness_tree: a403cb4249f5d18354fff88185990a540c63dfb3df62db13ecfde983b1ea3ff5,
+      review: "pre-registration spikes/mission-cost (6bc6a225): deep-reviewer (Opus) round 1 approve 2026-12-09, no
+        blocking; coordinator deviation same_harness_as V.spike.diagram-cost (the harness gained the reviewed
+        usage_missing fix after principle-pair-retest ran) judged acceptable. Waits for the owner's mission file
+        ~/reader-live/mission.md (paid_followups_confirm (5)) and, after the run, the owner's G2 flags",
+      result: "measured; line 3 undecided pending the owner's G2 flags. 20261209T183201Z (60190c78): stop passed, 1 loop,
+        F 5.6501, $3.154783; lines 1 and 2 pass. spikes/mission-cost/RESULT.md" }
   - { id: V.learning-skills, stage: V, kind: design, status: done, needs: [V.adr-learner-model],
       branch: V/learning-skills,
       owner_decision: "2026-12-04, confirm round 3 (docs/decisions/2026-12-04-owner-confirm-3.md): ADR-0044 accepted
@@ -2937,6 +2965,19 @@ tasks:
         draft prose, or smaller lessons; then a new dated pre-registration if A1 is to be re-tested. Also for SRV-AGENT:
         the recovered call reported output_tokens 32,000 while its cost covered a second request (FR-AGENT-9 assumes
         summed usage), observed once" }
+  - { id: V.spike.principle-pair-retest, stage: V, kind: spike, status: done, needs: [V.spike.prerequisites-cost],
+      what: "ADR-0044 D8 re-test after the FAIL of 2026-12-05: two L02 runs, A1 on (4 concepts), draft and revise at
+        64,000, measurement-only revise; spikes/principle-pair-retest/README.md; principle_pair_cost_by_agent ($16)",
+      approved_tree: f423a027d75429c1ea6068e223aef5ebd47c0ab394a7d26db8af396bb553bc03,
+      approved_harness_tree: a9dd5a4152602fe9ffa24282193cf7dd8fbd702c093062c1c54446a52c3001d0,
+      review: "pre-registration (0dbb2d51, 13b2852e, fixes 0e79c684, dbf90565): deep-reviewer (Opus) round 1 changes
+        (2 blocking: an unmeasurable revise fails rule 3 as the cited rule says; README fallback wording), round 2
+        approve 2026-12-09; trees computed at dbf90565. Plans reviewed by three independent Opus reviewers (A, B, C)
+        to approve; harness units 01-04b code-reviewed to approve",
+      result: "pass (both runs pass; A1 may proceed to its remaining gates, not enabled by this spike; mission-cost may
+        run). 20261209T161656Z (f76f4df9): pass, F 6.0978 (log line printed 6.0633), $2.824860, 1 loop. 20261209T162429Z
+        (35f506c7): pass, F 7.0324, $4.454028, 2 loops. Total $7.278888 (ledger). Run 2 loop-2 revise: provider
+        ResultError, usage missing, outcome ok, notebook checked downstream; result stands. spikes/principle-pair-retest/RESULT.md" }
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
       branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
@@ -3229,11 +3270,24 @@ tasks:
         (no separate task; WEB-DIAGRAM FR-DIAGRAM-14's graph-item scenario stays Red until it lands). WEB-DIAGRAM
         reaches Green with rows 2 and 6 and that revision; until row 4 serves roles and the event routes, WEB-UI's test
         server stubs them (spec header) and every learner gets the worked role (ADR-0047 first slice)" }
-  - { id: V.spike.diagram-cost, stage: V, kind: spike, status: todo,
+  - { id: V.spike.diagram-cost, stage: V, kind: spike, status: done,
       needs: [V.owner.adr-0047, V.spike.prerequisites-cost],
       what: "ADR-0047: paid compile with diagrams (at most 3 per lesson) and graph items; pass rule in the ADR; at most
         $16, run after the prerequisites-cost re-run so its formula includes the measured prerequisites stage and the
-        fixed draft headroom; needs its own budget line from the owner (open question 8)" }
+        fixed draft headroom; needs its own budget line from the owner (open question 8)",
+      approved_tree: 6e9ee80351782a931b178568d6923b03b25ec51a8299e1be0c785508521bceb3,
+      approved_harness_tree: a403cb4249f5d18354fff88185990a540c63dfb3df62db13ecfde983b1ea3ff5,
+      tree_revision: "2026-12-09, before run 1: a738e2af… → 6e9ee803… for the usage_missing harness and evaluator
+        fix (a587097, 0705a452; investigator + deep-reviewer Opus 2 rounds, approve); README Revisions entry",
+      review: "pre-registration spikes/diagram-cost (dd22c475, 93c0595a): deep-reviewer (Opus) round 1 approve
+        2026-12-09, no blocking; non-blocking for RESULT.md: the Pass is a gate only while A1 is not enabled in the
+        product (code reads only the runs' a1); tokens per diagram sums every notebook call, so also report per call.
+        Runner covered by diagram_cost_by_agent (owner confirm 2026-12-09); runs after principle-pair-retest (same
+        container label)",
+      result: "pass; gate pass (ADR-0047 D2; valid while A1 is not enabled; a joint diagrams + A1 run is decided later by
+        the owner). 20261209T165821Z (1e588d99): pass, F 7.2074, $3.298172, 1 loop. 20261209T170730Z (8f85058e): pass, F
+        7.4225, $2.410743, 0 loops. Total $5.708915 (ledger). 3 diagrams per run, 15 of 15 edges supported in both. G2
+        rating pending (owner). spikes/diagram-cost/RESULT.md" }
   - { id: V.events-learner-diagnose, stage: 6, kind: module, status: done, needs: [V.adr-learner-model],
       branch: V/learner-diagnose-g2 (merged into V/wave3),
       what: "ADR-0041 Rework row 1: SRV-EVENTS requirement for a published insert of a job_keys row (ON CONFLICT DO

@@ -57,6 +57,18 @@ class Stop(Exception):
 Provider = Callable[[str, str, str, int, float], Awaitable[dict[str, Any]]]
 
 
+def budget_zero_truncation(stop_reason: str | None, out_max: int, cap: int, budget: float,
+                           price_out: float) -> tuple[bool, bool]:
+    """(truncated, truncation_unknown) of a usage_missing call: a budget stop with all-zero usage, whose output count is
+    bounded only by its cost (out_max, in tokens, at most the cost over the output price). Below cap x output price
+    ($/M) the budget admits one request: its stop_reason decides, and a missing stop_reason falls back to the bound.
+    At or above it, a recovery may hide behind the budget stop: the call is cut only on max_tokens, and otherwise
+    the truncation is unknown."""
+    if budget < cap * price_out / 1e6:
+        return stop_reason == "max_tokens" or (stop_reason is None and out_max >= cap), False
+    return stop_reason == "max_tokens", stop_reason != "max_tokens"
+
+
 class Run:
     def __init__(self, cfg: dict[str, Any], provider: Provider, numbers: Path, text: Path) -> None:
         self.cfg, self.provider, self.numbers, self.text = cfg, provider, numbers, text
@@ -81,10 +93,26 @@ class Run:
         if not self.a1:
             self.policy["max_concepts"] = 0
         self.plan = R.skills_plan(self.policy) if self.a1 else None
-        self.instructions = {"draft": prompts.draft(self.plan), "revise": prompts.revise(self.plan),
-                             "fact_check": prompts.FACT_CHECK, "adversarial_review": prompts.review(self.plan),
+        # ADR-0047 D2: `diagrams` is the number of diagrams the drafter writes; absent or 0 changes nothing below.
+        self.diagrams = int(cfg.get("diagrams", 0))
+        # ADR-0046 D5 (unit 04): `mission` is the owner's mission object, sent to the draft and revise stages only; its
+        # text and sha256 never reach the numbers (only the counts in summary["mission"]). Absent: nothing changes.
+        mission_json = json.dumps(cfg["mission"], ensure_ascii=False) if "mission" in cfg else ""
+        self.mission_part: dict[str, Any] = {"mission": cfg["mission"]} if "mission" in cfg else {}
+        self.mission_chars = len(mission_json)
+        self.mission_bytes = len(mission_json.encode("utf-8"))
+        self.instructions = {"draft": prompts.draft(self.plan, self.diagrams, mission=bool(self.mission_part)),
+                             "revise": prompts.revise(self.plan, self.diagrams, mission=bool(self.mission_part)),
+                             "fact_check": prompts.fact_check(self.diagrams),
+                             "adversarial_review": prompts.review(self.plan, self.diagrams),
                              "prerequisites": prompts.PREREQUISITES}
         self.calls: list[dict[str, Any]] = []
+        self.first_try: int | None = None  # the diagram rule failures on the draft's M'
+        self.fact_reports: list[tuple[str, dict[str, int]]] = []  # (nb_sha, edge verdict counts), in call order
+        # Unit 04b (ADR-0044 D8 rule 3): `measure_revise` asks for one measurement-only revise after prerequisites.
+        self.measure_revise = cfg.get("measure_revise") is True
+        self.measure_attempted = False
+        self.reviews: list[tuple[str, Any]] = []  # (nb_sha, parsed report) of each valid review, in call order
 
     # -- money ------------------------------------------------------------------------------------------------
     def reserve(self, stage: str, prompt_chars: int) -> tuple[float, float]:
@@ -101,6 +129,7 @@ class Run:
         total = 0.0
         for s in stages:
             extra = REPORT_CHARS if s == "revise" else nb_chars // 10 if s == "fact_check" else 0
+            extra += self.mission_chars if s in ("draft", "revise") else 0  # unit 04: every draft and revise input
             total += self.reserve(s, fixed + len(self.instructions[s]) + nb_chars + extra)[0]
         return total
 
@@ -110,7 +139,8 @@ class Run:
 
     # -- one model stage ----------------------------------------------------------------------------------------
     async def stage(self, stage: str, user: dict[str, Any], after: list[str], nb_chars: int,
-                    check: Callable[[Any], Any], measure_only: bool = False) -> tuple[Any, Any, dict[str, Any]]:
+                    check: Callable[[Any], Any], measure_only: bool = False,
+                    tag: dict[str, Any] | None = None, final_measure: bool = False) -> tuple[Any, Any, dict[str, Any]]:
         """A model stage under the per-run cap. limit = cap - spent - the R of the stages still planned (`after`); the
         call is refused when limit < R; it runs with max_budget_usd = max(0.01, min(limit - R_rec, R)), so the CLI,
         which checks that value on every message, stops after the request that crosses it (that request costs at
@@ -141,20 +171,34 @@ class Run:
             cost = bound if res.get("cost") is None else float(res["cost"])
             self.spent += cost
             out = int(usage.get("output_tokens") or 0)
+            # A budget stop (error_max_budget_usd) can return a complete answer with all-zero usage and a real cost
+            # (principle-pair-retest seq 6). Then the output count is unknown, and the cost bounds it: every output
+            # token is paid at the output price and the input costs are added on top, so out_max is an upper bound.
+            usage_missing = res.get("subtype") == "error_max_budget_usd" and float(res.get("cost") or 0) > 0 and not any(
+                usage.get(k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
+                                       "output_tokens"))
+            out_max = math.floor(cost * 1e6 / self.prices[model]["output"]) if usage_missing else out
             # A recovery shows as summed output >= the cap (the result's usage sums every request, FR-AGENT-9), so a
-            # budget-stopped recovery is caught here. The assistant-message count is not evidence: the CLI emits one
-            # message per content block (thinking, text).
-            truncated = out >= cap or res.get("stop_reason") == "max_tokens"
+            # budget-stopped recovery is caught by out >= cap as before.
+            truncated, unknown = out >= cap or res.get("stop_reason") == "max_tokens", False
+            if usage_missing:  # the count is unknown: the cost and the budget decide (budget_zero_truncation)
+                truncated, unknown = budget_zero_truncation(res.get("stop_reason"), out_max, cap, budget,
+                                                            self.prices[model]["output"])
             text = res.get("text") or ""
             (self.text / f"{self.seq:02d}-{stage}.json").write_text(text, encoding="utf-8")
             row = {"seq": self.seq, "stage": stage, "inv": self.inv, "loop": self.loop, "attempt": attempt,
                    "model": model, "max_output_tokens": cap, "reserve_usd": round(r, 4), "max_budget_usd": budget,
                    "bound_usd": bound, "total_cost_usd": round(cost, 6), "cost_assumed": assumed, "usage": usage,
-                   "output_tokens": out, "thinking_tokens": res.get("thinking_tokens"),
+                   "output_tokens": None if usage_missing else out,
+                   "thinking_tokens": None if usage_missing else res.get("thinking_tokens"),
                    "stop_reason": res.get("stop_reason"), "subtype": res.get("subtype"),
                    "is_error": res.get("is_error"), "num_turns": res.get("num_turns"),
                    "assistant_messages": res.get("assistant_messages"), "wall_s": res.get("wall_s"),
                    "output_chars": len(text), "truncated": truncated, "spent_run": round(self.spent, 6)}
+            if usage_missing:  # written only on these rows: every other row keeps the baseline's keys
+                row |= {"usage_missing": True, "output_tokens_max": out_max, "truncation_unknown": unknown}
+            if self.mission_part and stage in ("draft", "revise"):  # unit 04: the control's evidence, per call
+                row["mission_sent"] = "mission" in user
             self.calls.append(row)
             parsed: Any = None
             checked: Any = None
@@ -171,6 +215,10 @@ class Run:
                     outcome = f"output_invalid: {type(e).__name__}"
             row["outcome"] = outcome
             row["measure_only"] = measure_only
+            if final_measure:  # ADR-0047 B7: unit 05's evaluate drops a non-ok one before it counts F
+                row["final_measure"] = True
+            if outcome == "ok" and tag:  # a valid report's record (ADR-0047 D2; `tag` is None with the key absent)
+                row.update(tag)
             self.log(row)
             print(json.dumps({k: row[k] for k in ("seq", "stage", "loop", "attempt", "total_cost_usd",
                                                   "output_tokens", "outcome", "spent_run")}), flush=True)
@@ -188,21 +236,110 @@ class Run:
             fh.write(json.dumps({"step": name, "loop": self.loop, **row}) + "\n")
 
     def build(self, raw: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        nb, strips, _arms_dropped = R.build_notebook(raw, self.aliases)  # M': model-written arms dropped
+        nb, strips, _arms_dropped = R.build_notebook(raw, self.aliases, self.diagrams > 0)  # M': arms dropped
         return nb, strips
 
     def rules(self, nb: dict[str, Any], strips: list[dict[str, Any]]) -> list[dict[str, Any]]:
         try:
-            return R.run_rules(nb, strips, self.policy)
+            return R.run_rules(nb, strips, self.policy, self.diagrams > 0)
         except CHECK_ERRORS as e:  # a value the rules did not foresee is a rule failure, never a crash
             return [{"rule": "rule_check_error", "cell": None, "item": type(e).__name__, "concept": None}]
 
     @staticmethod
     def compact(nb: dict[str, Any]) -> dict[str, Any]:
-        return {"teaches": nb.get("teaches"), "cells": nb["cells"]}
+        out: dict[str, Any] = {"teaches": nb.get("teaches"), "cells": nb["cells"]}
+        if "diagrams" in nb:  # the model steps see the diagrams (ADR-0047 D2); absent with the key absent
+            out["diagrams"] = nb["diagrams"]
+        return out
+
+    # -- diagrams (ADR-0047 D2; every method below is inert with the cfg key absent) -----------------------------
+    def nb_sha(self, nb: dict[str, Any]) -> str:
+        return R.sha256_text(json.dumps(self.compact(nb), sort_keys=True))
+
+    def fact_tag(self, nb: dict[str, Any]) -> dict[str, Any] | None:
+        """The record a valid fact report carries: the notebook it judged (B7)."""
+        return {"nb_sha": self.nb_sha(nb)} if self.diagrams else None
+
+    def judged(self, nb: dict[str, Any], raw: Any) -> None:
+        """Keeps a valid fact report's edge verdicts, keyed by the notebook it judged."""
+        if self.diagrams:
+            self.fact_reports.append((self.nb_sha(nb), R.edge_verdicts(raw, self.aliases)))
+
+    def far_counts(self, nb: dict[str, Any] | None) -> tuple[int, int]:
+        """(far cases, far cases on the mission) of the final M' (ADR-0046 A11): an A1 far case is on the mission when
+        its far_label is "context" and it carries the harness-only marker. No notebook: (0, 0)."""
+        if nb is None:
+            return 0, 0
+        far = [it for c in nb["cells"] if c["kind"] == "check" and isinstance(c.get("items"), list)
+               for it in c["items"] if isinstance(it, dict) and it.get("facet") == "far_case"]
+        on = [it for it in far if it.get("far_label") == "context" and it.get("mission") is True]
+        return len(far), len(on)
+
+    def controls(self, stop: str | None, unmeasured: list[str], far: tuple[int, int] = (0, 0)) -> dict[str, bool]:
+        """Every enabled key's control, the one place that writes summary["controls"]; a key adds its entry here.
+        `diagram_request` holds when the draft prompt asks for the cfg's diagram count. `measure_revise` holds when the
+        harness made its measure-only revise call attempt (a refusal included), or the run needed none: the stop is
+        not a measured one, a loop's revise ran, or the revise had no review or no notebook to start from (recorded in
+        `unmeasured`). A run that stays measured therefore never fails this control for a money or provider outcome.
+        `mission_sent` holds when the mission has bytes and every draft and revise input held it; `far_case_on_mission`
+        holds when `far` (far_counts of the final M') has at least one far case and all of them are on the mission.
+        `a1_instruction` (unit 06, B5) exists only when cfg `a1` is true: it holds when A1 is on with 4 concepts and the
+        A1 block is in the draft prompt. It reads the harness alone, never the drafted teaches (rule 4 judges those)."""
+        out: dict[str, bool] = {}
+        if self.diagrams:
+            out["diagram_request"] = f"Write exactly {self.diagrams} diagrams." in self.instructions["draft"]
+        if self.measure_revise:  # unit 04b: see the docstring's measure_revise entry
+            ran = any(c["stage"] == "revise" and not c.get("measure_only") for c in self.calls)
+            not_applicable = any(u in unmeasured for u in ("revise:no_review", "revise:no_notebook"))
+            out["measure_revise"] = stop not in MEASURE_AFTER or ran or self.measure_attempted or not_applicable
+        if self.cfg.get("a1") is True:  # unit 06 (B5): the A1 control, on the harness alone (see the docstring)
+            block = self.plan is not None and prompts.a1(self.plan, bool(self.mission_part)) in self.instructions["draft"]
+            out["a1_instruction"] = self.a1 and self.policy.get("max_concepts", R.A1_MAX_CONCEPTS) == 4 and block
+        if self.mission_part:  # unit 04 (ADR-0046 D5, A11): see the docstring
+            total, on = far
+            sent = [c.get("mission_sent") is True for c in self.calls if c["stage"] in ("draft", "revise")]
+            out["mission_sent"] = self.mission_bytes > 0 and bool(sent) and all(sent)  # at least one draft call
+            out["far_case_on_mission"] = total >= 1 and on == total
+        return out
+
+    def diagram_block(self, nb: dict[str, Any] | None) -> dict[str, Any]:
+        """summary["diagrams"]: what the diagram rules and the rule-3 measurement need (ADR-0047 D2, B7)."""
+        if nb is None:
+            return {"requested": self.diagrams, "first_try_rule_failures": self.first_try, "final_count": None,
+                    "edges_before_strip": None, "edge_claims": None, "edge_supported_last": None,
+                    "edge_verdicts_last": None, "last_report_on_final": False}
+        sha = self.nb_sha(nb)
+        last = [v for s, v in self.fact_reports if s == sha]
+        verdicts = last[-1] if last else None
+        return {"requested": self.diagrams, "first_try_rule_failures": self.first_try,
+                "final_count": len(nb.get("diagrams", [])), "edges_before_strip": nb.get("_edges_before_strip"),
+                "edge_claims": sum(1 for k in R.claim_keys(nb) if k["cell"].startswith("diagram:")),
+                "edge_supported_last": verdicts["supported"] if verdicts else None, "edge_verdicts_last": verdicts,
+                "last_report_on_final": verdicts is not None}
 
     def nb_chars(self, nb: dict[str, Any]) -> int:
         return len(json.dumps(self.compact(nb), ensure_ascii=False))
+
+    async def measure_revise_call(self, nb: dict[str, Any], n: int, unmeasured: list[str]) -> None:
+        """Unit 04b (cfg `measure_revise`): one measurement-only revise on the final M', after prerequisites. Its output
+        is validated and written as measure-revise.json; it is never the final M', never in F, never fact-checked. Every
+        Stop it raises goes to `unmeasured` and never changes the run's stop (B1, A9)."""
+        if any(c["stage"] == "revise" and (c.get("outcome") == "ok" or c.get("truncated")) for c in self.calls):
+            return  # a loop's revise ran: rule 3 has its measured revise
+        judged = [v for sha, v in self.reviews if sha == self.nb_sha(nb)]
+        if not judged:  # no valid review on the final M': nothing to revise against (the review is the input)
+            unmeasured.append("revise:no_review")
+            return
+        user = {"notebook": self.compact(nb), **self.mission_part, "failed_check": "adversarial_review",
+                "adversarial_review": judged[-1]}
+        self.measure_attempted = True
+        try:
+            raw, (nb_m, _), row = await self.stage("revise", user, [], n, self.build, measure_only=True)
+        except Stop as s:
+            unmeasured.append(f"revise:{s.code}")
+            return
+        row["parts"] = R.part_chars(nb_m)
+        (self.text / "measure-revise.json").write_text(json.dumps(raw, ensure_ascii=False, indent=1), encoding="utf-8")
 
     # -- the compile --------------------------------------------------------------------------------------------
     async def compile(self) -> dict[str, Any]:
@@ -214,10 +351,12 @@ class Run:
         prereq: dict[str, Any] | None = None
         unmeasured: list[str] = []
         try:
-            _, (nb, strips), row = await self.stage("draft", {"lesson": self.cfg["lesson"]},
+            _, (nb, strips), row = await self.stage("draft", {"lesson": self.cfg["lesson"], **self.mission_part},
                                                      ["fact_check", "adversarial_review", "prerequisites"],
                                                      self.stages["draft"][1] * 2, self.build)
             row["parts"] = R.part_chars(nb)
+            if self.diagrams:  # the draft's M' before any revision: summary["diagrams"]["first_try_rule_failures"]
+                self.first_try = sum(1 for x in self.rules(nb, strips) if x["rule"] in R.DIAGRAM_RULES)
             while True:
                 n = self.nb_chars(nb)
                 failed: tuple[str, Any] | None = None
@@ -231,7 +370,8 @@ class Run:
                     raw, fr, _ = await self.stage(
                         "fact_check", {"notebook": self.compact(nb), "claims": keys},
                         ["adversarial_review", "prerequisites"], n,
-                        lambda x: R.check_fact_report(x, keys, self.aliases))
+                        lambda x: R.check_fact_report(x, keys, self.aliases), tag=self.fact_tag(nb))
+                    self.judged(nb, raw)
                     self.step("fact_check", fr)
                     last_checks.append("fact_check")
                     if fr["fails"]:
@@ -239,6 +379,7 @@ class Run:
                     else:
                         raw, rv, _ = await self.stage("adversarial_review", {"notebook": self.compact(nb)},
                                                       ["prerequisites"], n, R.check_review)
+                        self.reviews.append((self.nb_sha(nb), raw))
                         self.step("adversarial_review", rv)
                         last_checks.append("adversarial_review")
                         if rv["fails"]:
@@ -260,7 +401,8 @@ class Run:
                 self.loop += 1
                 try:
                     _, (nb, strips), row = await self.stage(
-                        "revise", {"notebook": self.compact(nb), "failed_check": failed[0], failed[0]: failed[1]},
+                        "revise", {"notebook": self.compact(nb), **self.mission_part, "failed_check": failed[0],
+                                   failed[0]: failed[1]},
                         ["fact_check", "adversarial_review", "prerequisites"], n, self.build)
                 except Stop as s:
                     if s.code == "refused":
@@ -288,14 +430,38 @@ class Run:
                 chk = (lambda x: R.check_fact_report(x, keys, self.aliases)) if name == "fact_check" \
                     else R.check_review
                 try:
-                    _, rep, _ = await self.stage(name, user, rest, n, chk, measure_only=True)
+                    raw_m, rep, _ = await self.stage(name, user, rest, n, chk, measure_only=True,
+                                                     tag=self.fact_tag(nb) if name == "fact_check" else None)
+                    if name == "fact_check":
+                        self.judged(nb, raw_m)
                     ran.add(name)
+                    if name == "adversarial_review":
+                        self.reviews.append((self.nb_sha(nb), raw_m))
                     self.step(f"{name}_measurement_only", rep)
                 except Stop as s:
                     unmeasured.append(f"{name}:{s.code}")
                     if s.code in ("void_provider", "stage_failed"):
                         stop, stop_stage = s.code, s.stage
                         break
+            keys_final = R.claim_keys(nb)
+            if self.diagrams and stop in MEASURE_AFTER and any(k["cell"].startswith("diagram:") for k in keys_final):
+                # ADR-0047 B7: rule 3 judges the final M' and needs an edge claim on it. A fact report on an earlier
+                # revision does not count, so a measurement-only fact_check runs on the final M' before prerequisites.
+                # A stop it raises is recorded in `unmeasured`; only a provider void also stops the run (its cost is
+                # assumed). A stage_failed or truncated call leaves the stop unchanged, so the compile is judged as
+                # without the key; its rows carry final_measure, and evaluate drops non-ok ones before F.
+                if not any(sha == self.nb_sha(nb) for sha, _ in self.fact_reports):
+                    try:
+                        raw_f, rep, _ = await self.stage(
+                            "fact_check", {"notebook": self.compact(nb), "claims": keys_final}, ["prerequisites"], n,
+                            lambda x: R.check_fact_report(x, keys_final, self.aliases), measure_only=True,
+                            tag=self.fact_tag(nb), final_measure=True)
+                        self.judged(nb, raw_f)
+                        self.step("fact_check_final_measurement_only", rep)
+                    except Stop as s:
+                        unmeasured.append(f"fact_check_final:{s.code}")
+                        if s.code == "void_provider":
+                            stop, stop_stage = s.code, s.stage
             if stop in MEASURE_AFTER:
                 teaches = [c for c in nb["teaches"] if isinstance(c, str)] if isinstance(nb.get("teaches"), list) \
                     else []
@@ -311,6 +477,10 @@ class Run:
                         stop, stop_stage = "cap", s.stage
                     else:
                         unmeasured.append(f"prerequisites:{s.code}")
+            if self.measure_revise and stop in MEASURE_AFTER:  # unit 04b: the last call of the run
+                await self.measure_revise_call(nb, n, unmeasured)
+        if self.measure_revise and nb is None and stop in MEASURE_AFTER:  # unit 04b: no notebook, nothing to revise
+            unmeasured.append("revise:no_notebook")
         final: dict[str, Any] = {}
         if nb is not None:
             fails = self.rules(nb, strips)
@@ -337,6 +507,19 @@ class Run:
                    "unmeasured": unmeasured, "total_cost_usd": round(self.spent, 6),
                    "wall_s": round(time.monotonic() - t0, 1), "prerequisites": prereq, "final": final,
                    "calls": self.calls}
+        if "config_tree" in self.cfg:  # A13: carried only when the driver sends it
+            summary["config_tree"] = self.cfg["config_tree"]
+        if self.diagrams:
+            summary["diagrams"] = self.diagram_block(nb)
+        far = self.far_counts(nb)
+        if self.mission_part:  # unit 04: counts only, never the mission's text or sha256 (B4)
+            m = self.cfg["mission"]
+            summary["mission"] = {"keys": sorted(m), "outcome_chars": len(m["outcome"]),
+                                  "use_contexts": len(m["use_contexts"]), "bytes": self.mission_bytes,
+                                  "far_cases": far[0], "far_cases_on_mission": far[1]}
+        ctl = self.controls(stop, unmeasured, far)
+        if ctl:
+            summary["controls"] = ctl
         (self.numbers / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
         return summary
 
@@ -357,6 +540,8 @@ async def compile_lesson(cfg: dict[str, Any], provider: Provider, numbers: Path,
         summary = {"run_id": cfg["run_id"], "commit": cfg["commit"], "prereg": cfg.get("prereg"),
                    "status": "void", "stop": "source_mismatch",
                    "total_cost_usd": 0.0, "calls": []}
+        if "config_tree" in cfg:  # A13
+            summary["config_tree"] = cfg["config_tree"]
         (numbers / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
         return summary
     return await run.compile()

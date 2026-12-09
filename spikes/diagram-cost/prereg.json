@@ -1,0 +1,25 @@
+{
+  "task": "V.spike.diagram-cost",
+  "tag": "diagram-cost-2026-12-09",
+  "permission": ["diagram_cost_by_agent", "paid_followups_confirm"],
+  "funding": "live_runs_usd",
+  "kind": "compile",
+  "run_cap_usd": 8.0,
+  "lifetime_cap_usd": 16.0,
+  "runs": 2,
+  "voids_allowed": 1,
+  "stop_after_fail": true,
+  "source_sha256": "5a1972c8427750de9af371eba3dd45fa67a431077cc91f34323cdc8a99f3c0b4",
+  "source_pages": 25,
+  "inputs": [
+    "spec/fixtures/SRV-SKILLS/skills.yaml",
+    "spec/fixtures/SRV-AGENT/pricing.yaml",
+    "spikes/compile-cost/lesson-L02.json"
+  ],
+  "clean_paths": ["spikes/diagram-cost", "spikes/prerequisites-cost", "spikes/_lib"],
+  "dirty_allowed": [],
+  "cfg": {"a1": false, "notebook_cap": 64000, "diagrams": 3, "measure_revise": false},
+  "controls": ["diagram_request"],
+  "mission_required": false,
+  "requires": null
+}

@@ -159,21 +159,70 @@ assert A1_REVIEW in REVIEW
 REVIEW_NO_A1 = REVIEW.replace(A1_REVIEW, KEYS_REVIEW)
 
 
-def draft(plan: dict[str, object] | None) -> str:
-    """The drafter prompt; `plan` None is the configuration without A1 (no A1 text, no `principle_pair` kind)."""
-    return DRAFT.format(graded=GRADED, a1=a1(plan) if plan else "",
+DIAGRAMS = """Diagrams (ADR-0047 Decision 2). A diagram is a small graph of ideas from the source. Put the diagrams in the top-level
+list `diagrams`: [{"id", "title", "nodes", "edges"}]. `id` is "dia:" followed by letters, digits, `_` or `-`, unique in the
+lesson.
+
+- `nodes`: 2-12 items {"id", "label", "concept"?, "cite"?}. A node `id` starts with a lowercase letter and continues with
+  lowercase letters, digits, `_` or `-`, at most 32 characters. A `label` is one line of at most 60 characters.
+- `edges`: 1-16 items {"id", "from", "to", "rel", "label"?, "cite"}. `from` and `to` are node ids of this diagram. `rel` is
+  one of causes, part_of, produces, flows_to, contrasts. An edge never joins a node to itself; no two edges share (from,
+  to, rel); no two `contrasts` edges join the same two nodes in either direction. An edge `label` is one line of at most
+  40 characters.
+- A label has no control or invisible character, no backtick and no `%%`.
+- Every edge carries `cite`: {"span": "<alias>"}, the source block that states the relation. Each edge is a claim
+  "<from label> <rel> <to label>" that is judged against that block. A node may carry a `cite` in the same form.
+- A diagram may carry "concept": one concept of teaches that it is about, and "blank": the node and edge ids that a
+  completion view hides. Both are optional.
+
+A cell shows at most one diagram: an `explain` or `tradeoff` cell may carry "diagram": "<diagram id>". No other cell
+carries one, and a diagram is shown by at most one cell.
+
+A check item may name a diagram instead, as a graph item: {"id", "text", "concepts": [one concept of teaches], "answer":
+{"type": "graph", "diagram": "<diagram id>", "rel": "<rel>"}}. Its `text` asks the learner to draw every arrow of that
+relation between the diagram's nodes. `rel` is never contrasts. A diagram that a graph item names is shown by no cell. Use
+at most one graph item per concept and two per lesson. Graph items do not count toward the two machine-graded items each
+concept needs."""
+
+DIAGRAMS_FACT_CHECK = """Each edge of `diagrams` is a claim "<from label> <rel> <to label>"; judge it against its `cite` span; key it
+{"cell": "diagram:<diagram id>", "claim": "<edge id>"}."""
+
+DIAGRAMS_REVIEW = "Review the diagrams as part of the lesson."
+
+
+def draft(plan: dict[str, object] | None, diagrams: int = 0, mission: bool = False) -> str:
+    """The drafter prompt; `plan` None is the configuration without A1 (no A1 text, no `principle_pair` kind).
+    `diagrams` (cfg key, ADR-0047 D2) is the number of diagrams to write; 0 adds nothing. `mission` (cfg key, ADR-0046
+    D5) adds the A1 far-case sentence to the A1 text."""
+    text = DRAFT.format(graded=GRADED, a1=a1(plan, mission) if plan else "",
                         pp_kind="- `principle_pair`: (below).\n" if plan else "")
+    if diagrams:
+        text += f"\n\n{DIAGRAMS}\n\nWrite exactly {diagrams} diagrams."
+    return text
 
 
-def revise(plan: dict[str, object] | None) -> str:
-    return REVISE.format(graded=GRADED, a1=a1(plan) if plan else "",
+def revise(plan: dict[str, object] | None, diagrams: int = 0, mission: bool = False) -> str:
+    text = REVISE.format(graded=GRADED, a1=a1(plan, mission) if plan else "",
                          pp_kind="`principle_pair` (below), " if plan else "")
+    if diagrams:
+        text += f"\n\n{DIAGRAMS}\n\nKeep the diagrams; fix the ones a finding names; never write more than {diagrams} diagrams."
+    return text
 
 
-def review(plan: dict[str, object] | None) -> str:
-    return REVIEW if plan else REVIEW_NO_A1
+def fact_check(diagrams: int = 0) -> str:
+    return f"{FACT_CHECK}\n\n{DIAGRAMS_FACT_CHECK}" if diagrams else FACT_CHECK
 
 
-def a1(plan: dict[str, object]) -> str:
-    return A1.format(max_concepts=plan["max_concepts"], cases=plan["cases"], case_words_max=plan["case_words_max"],
+def review(plan: dict[str, object] | None, diagrams: int = 0) -> str:
+    text = REVIEW if plan else REVIEW_NO_A1
+    return f"{text}\n\n{DIAGRAMS_REVIEW}" if diagrams else text
+
+
+MISSION_FAR = ("The far case's surface comes from `mission`: set its `far_label` to \"context\" and add `\"mission\": true` "
+               "to that item. Use `mission` only for that far case's surface, never elsewhere.")  # ADR-0046 D5, A11; the `mission` marker is harness-only (rules.strip_arms drops it)
+
+
+def a1(plan: dict[str, object], mission: bool = False) -> str:
+    text = A1.format(max_concepts=plan["max_concepts"], cases=plan["cases"], case_words_max=plan["case_words_max"],
                      ratio=plan["options_chars_ratio_max"])
+    return f"{text}\n\n{MISSION_FAR}" if mission else text

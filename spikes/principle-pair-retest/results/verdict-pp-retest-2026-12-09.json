@@ -1,0 +1,87 @@
+{
+ "prereg": "pp-retest-2026-12-09",
+ "task": "V.spike.principle-pair-retest",
+ "task_outcome": "pass",
+ "p_max_usd": 0.454276,
+ "runs": [
+  {
+   "run_id": "20261209T161656Z",
+   "outcome": "pass",
+   "checks": {
+    "stop_completes": true,
+    "formula_le_8": true,
+    "no_notebook_truncation": true,
+    "extrapolation_fits": true,
+    "a1_rules_on_M": true,
+    "arm_invariant_on_F": true
+   },
+   "report": {
+    "formula_usd": 6.0978,
+    "first_pass_usd": 1.41731,
+    "loop_usd": 1.408722,
+    "loop_measured": true,
+    "prerequisites_usd": 0.419844,
+    "p_max_usd": 0.454276,
+    "teaches": 9,
+    "a1_concepts_planned": 4,
+    "a1_tokens_per_concept": [
+     436,
+     452
+    ],
+    "item_tokens_per_concept": [
+     295,
+     306
+    ],
+    "extrapolated_10_literal": [
+     27855,
+     23643
+    ],
+    "loops": 1,
+    "thinking_tokens_max": 5381,
+    "notebook_output_max": 24946,
+    "total_cost_usd": 2.82486
+   }
+  },
+  {
+   "run_id": "20261209T162429Z",
+   "outcome": "pass",
+   "checks": {
+    "stop_completes": true,
+    "formula_le_8": true,
+    "no_notebook_truncation": true,
+    "extrapolation_fits": true,
+    "a1_rules_on_M": true,
+    "arm_invariant_on_F": true
+   },
+   "report": {
+    "formula_usd": 7.0324,
+    "first_pass_usd": 1.635224,
+    "loop_usd": 1.647628,
+    "loop_measured": true,
+    "prerequisites_usd": 0.454276,
+    "p_max_usd": 0.454276,
+    "teaches": 8,
+    "a1_concepts_planned": 4,
+    "a1_tokens_per_concept": [
+     457,
+     470,
+     0
+    ],
+    "item_tokens_per_concept": [
+     377,
+     389,
+     0
+    ],
+    "extrapolated_10_literal": [
+     35822,
+     29347,
+     0
+    ],
+    "loops": 2,
+    "thinking_tokens_max": 7189,
+    "notebook_output_max": 32328,
+    "total_cost_usd": 4.454028
+   }
+  }
+ ]
+}

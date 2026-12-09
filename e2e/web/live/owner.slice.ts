@@ -43,6 +43,17 @@
 //   tutor-bench  SRV-TUTOR's bench (VEC-TUTOR-7): questions-v2 with v03 → t01 (40) over the HTTP API; ≈ $1.9, the
 //            driver stops before a question that could take the recorded spend over $12 (40 × question_cap_usd).
 //            READER_TUTOR_BENCH_DRY=1: only the predictor (POST /api/find) for the 40, no question asked, $0.
+//            READER_TUTOR_BENCH_FRAMING=off|all (slice.sh --tutor-bench-framing): checks the course's goal state before
+//            the first ask (off: no goal versions; all: the approved synthetic version is current), and each run writes
+//            goal-sidecar-<stamp>.json beside its record file (ids, integers, booleans and states only).
+//            The UTC-day guard stops a run before any ask on a later UTC date (stoppedBy utc_day).
+//   tutor-bench-goal  NFR-TUTOR-3 (goal_tutor_revision), $0, run alone: precondition (no goal versions, no draft, no
+//            re-ask), then approves READER_TUTOR_BENCH_GOAL (slice.sh --tutor-bench-goal) with consent.tutor, and writes
+//            approve-goal.json to the bench directory once both the POST and the GET succeed.
+//   tutor-bench-restore  $0, run alone in a FRESH invocation (DELETE /api/goal needs a session under 600 s old). It
+//            deletes the goal only when approve-goal.json exists and the course holds exactly that synthetic version
+//            (bench-goal.ts restoreGuard). Otherwise it writes restore-goal.json {deleted: false} and deletes nothing.
+//            A re-run after success (restore-goal.json deleted: true, versions []) exits 0 and writes nothing.
 // Written: READER_LIVE_OUT/slice-results.json with numbers, states and ids only — never book text, a question, a
 // snippet or an answer. Screenshots go to READER_LIVE_OUT/screenshots and READER_LIVE_OUT/ui, and the `ui` step also
 // writes the L02 revision, the lesson list and the tutor history (they hold book text and questions) to
@@ -51,12 +62,16 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type BrowserContext, type CDPSession, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   benchSet, FIND_BUDGET, findPages, hitsGold, mayAsk, mayAskWithPending, mergeRuns, outcomeOf, pendingRecord, recordsFile, SPEND_CAP_USD, summary,
   summaryFile, type BenchHeader, type BenchRecord,
 } from '../../../web/src/tutor/bench.ts';
+import {
+  APPROVE_FILE, framingPrecondition, goalPrecondition, isOpen, refusedName, RESTORE_FILE, restoreGuard, runStamp, sha256Hex,
+  sidecarName, statementSha, utcDayOpen, type ApproveRecord, type GoalPage,
+} from './bench-goal.ts';
 
 const OUT = resolve(process.env.READER_LIVE_OUT ?? 'out');
 const SHOTS = resolve(OUT, 'screenshots');
@@ -90,6 +105,7 @@ let page: Page;
 let api: APIRequestContext;
 let cdp: CDPSession;
 let lessonId = '';
+let courseId = '';
 
 const shot = async (name: string) => page.screenshot({ path: resolve(SHOTS, `${name}.png`), fullPage: true });
 const post = (path: string, data: unknown) => api.post(path, { data, headers: { Origin: new URL(test.info().project.use.baseURL!).origin } });
@@ -99,11 +115,21 @@ const search = async (q: string, k = 10) => {
   return (await res.json()) as { results: Hit[]; degraded: boolean };
 };
 
+// The goal steps' helpers: GET /api/goal for the bench course, and the bench directory (READER_TUTOR_BENCH_DIR or OUT).
+const goalGet = async (): Promise<GoalPage> => {
+  const res = await api.get(`/api/goal?course_id=${courseId}`);
+  expect(res.status(), 'GET /api/goal').toBe(200);
+  return (await res.json()) as GoalPage;
+};
+const benchDir = () => resolve(process.env.READER_TUTOR_BENCH_DIR || OUT);
+const readJsonOr = <T,>(file: string): T | null => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf-8')) as T) : null);
+
 const ensureLesson = async () => {
   if (lessonId) return;
   const res = await post('/api/pipeline/courses', plan());
   expect(res.status(), 'course import (G1)').toBe(200);
   const body = (await res.json()) as { course_id: string; lessons: { plan_lesson_id: string; lesson_id: string }[] };
+  courseId = body.course_id;
   lessonId = body.lessons.find((l) => l.plan_lesson_id === LESSON_PLAN_ID)!.lesson_id;
   results.course = { course_id: body.course_id, lessons: body.lessons.length, l02_lesson_id: lessonId };
 };
@@ -1103,10 +1129,14 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
   await ensureLesson();
   const set = benchSet(questions(), fixedQuestions());
   const setIds = set.map((q) => q.id);
-  const dir = resolve(process.env.READER_TUTOR_BENCH_DIR || OUT);
+  const dir = benchDir();
   mkdirSync(dir, { recursive: true });
   const from = Number(process.env.READER_TUTOR_BENCH_FROM ?? '0');
-  const runFile = resolve(dir, `tutor-bench-${new Date().toISOString().replace(/[:.]/g, '')}.json`);
+  const stamp = runStamp(new Date());
+  const runFile = resolve(dir, `tutor-bench-${stamp}.json`);
+  // goal_tutor_revision: the arm (off, all) or none for a run that predates the goal steps
+  const framing = (process.env.READER_TUTOR_BENCH_FRAMING || undefined) as 'off' | 'all' | undefined;
+  if (framing !== undefined) expect(['off', 'all'], 'READER_TUTOR_BENCH_FRAMING').toContain(framing);
   // Every other run file in the directory (the ledger), read again before each ask so concurrent runs see each other.
   const otherRuns = () => readdirSync(dir)
     .filter((f) => /^tutor-bench-.+\.json$/.test(f) && resolve(dir, f) !== runFile)
@@ -1115,7 +1145,9 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
   let prior = otherRuns();
   const records: BenchRecord[] = [];
   let stoppedAt: string | null = null;
-  let stoppedBy: 'daily_cap' | 'spend_cap' | null = null;
+  let stoppedBy: 'daily_cap' | 'spend_cap' | 'utc_day' | null = null;
+  // goal_tutor_revision: per bench id, the goal version its answer read, whether it has a closing question, and its state
+  const goalById: Record<string, { goal_version: number | null; closing_question: boolean; state: string }> = {};
   // The retrieval predictor (NFR-TUTOR-3, VEC-TUTOR-7): a gold page among the pages of find's L1 cards on the owner
   // channel at the tutor's budget, of the course material only. Spends nothing while the gate is never_judge.
   const goldInFind = async (q: { question: string; gold_pages: number[] }) => {
@@ -1130,11 +1162,14 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     const materials = (await (await api.get('/api/materials')).json()) as { materials: { status: string }[] };
     const flags: boolean[] = [];
     for (const q of set) flags.push(await goldInFind(q));
+    const goal = await goalGet(); // read only: the precondition the goal steps check, and the echoed framing
     results.tutor_bench_dry = {
       n: set.length, gold_in_find: flags.filter(Boolean).length,
       imported_materials: materials.materials.filter((m) => m.status === 'imported').length,
       spend_cap_usd: SPEND_CAP_USD, recorded_usd: +[...prior.flat()].reduce((a, r) => a + r.usd, 0).toFixed(6),
       may_ask: mayAsk([...prior.flat()]),
+      framing: framing ?? null, goal_versions: goal.versions.length, goal_draft: isOpen(goal.draft),
+      goal_reask: isOpen(goal.reask),
     };
     save();
     return;
@@ -1148,6 +1183,10 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
   };
   const report = () => {
     writeFileSync(runFile, `${JSON.stringify(recordsFile(header, records), null, 2)}\n`);
+    // ids, integers, booleans and states only (the sidecar holds no text); the name pairs with the run file's stamp
+    writeFileSync(resolve(dir, sidecarName(stamp)), `${JSON.stringify({
+      framing: framing ?? null, goal_version_approved: approved?.version ?? null, by_id: goalById,
+    }, null, 2)}\n`);
     const merged = mergeRuns([...prior, records]);
     // not `tutor-bench-*.json`: that pattern is the run files merged above
     writeFileSync(resolve(dir, `summary-tutor-bench-${header.date}.json`),
@@ -1160,10 +1199,23 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     };
     save();
   };
+  // The goal state before any ask: with `off` no goal version; with `all` the approved synthetic version is current.
+  let approved: ApproveRecord | null = null;
+  if (framing !== undefined) {
+    approved = framing === 'all' ? readJsonOr<ApproveRecord>(resolve(dir, APPROVE_FILE)) : null;
+    const problem = framingPrecondition(framing, await goalGet(), approved);
+    if (problem !== null) throw new Error(problem);
+  }
   for (const q of set.slice(from)) {
     // The ledger again: a question any run file recorded (a pending one included) is never asked twice.
     prior = otherRuns();
     if (mergeRuns([...prior, records]).some((r) => r.id === q.id)) continue;
+    // The UTC-day guard (C4): a question is asked only on the header's UTC date, so the run's spend stays in one daily cap.
+    if (!utcDayOpen(header.date, new Date())) {
+      stoppedAt = q.id;
+      stoppedBy = 'utc_day';
+      break;
+    }
     const goldFound = await goldInFind(q);
     // Fail-closed: the pending record is on disk before the cap check and the ask, so a concurrent run's check sees
     // it, and a throw or a timeout after the ask leaves it counted ($0.30, never re-asked).
@@ -1200,7 +1252,7 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     report();
     type Got = { state: string; grounded?: boolean;
       answer?: { insufficient: boolean; blocks: { supported: boolean; citations: { page: number }[] }[];
-        gaps?: unknown[]; gaps_in_sources?: number; outcome?: string };
+        gaps?: unknown[]; gaps_in_sources?: number; outcome?: string; goal_version?: number | null; closing_question?: unknown };
       usage?: { usd: number; output_tokens: number; thinking_tokens: number | null } };
     let got: Got = { state: 'queued' };
     while (got.state === 'queued' && now() - t < 630_000) {
@@ -1208,6 +1260,12 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
       got = (await (await api.get(`/api/lessons/${lessonId}/questions/${qid}`)).json()) as Got;
     }
     const blocks = got.answer?.blocks ?? [];
+    const goalVersion = got.answer?.goal_version;
+    const closing = got.answer?.closing_question;
+    goalById[q.id] = {
+      goal_version: typeof goalVersion === 'number' && Number.isInteger(goalVersion) ? goalVersion : null,
+      closing_question: typeof closing === 'string' && closing.length > 0, state: got.state,
+    };
     records[slot] = {
       id: q.id, chapter: q.chapter, question_id: qid, state: got.state, wall_s: +((now() - t) / 1000).toFixed(2),
       usd: got.usage?.usd ?? 0, output_tokens: got.usage?.output_tokens ?? 0, thinking_tokens: got.usage?.thinking_tokens ?? null,
@@ -1223,4 +1281,67 @@ test('tutor-bench: the 40 bench questions over the HTTP API', async () => {
     report();
   }
   report();
+});
+
+// goal_tutor_revision (NFR-TUTOR-3), step 1 of 3, $0: the bench's arm `all` needs the synthetic goal current on the bench
+// course. The course must hold no goal version, draft or re-ask (the restore cannot bring those back, O4). The goal
+// text comes from READER_TUTOR_BENCH_GOAL and is never printed; approve-goal.json keeps its hashes, ids and numbers.
+test('tutor-bench-goal: approve the synthetic goal (consent.tutor) for the bench', async () => {
+  only('tutor-bench-goal');
+  await ensureLesson();
+  const goalFile = process.env.READER_TUTOR_BENCH_GOAL ?? '';
+  expect(goalFile, 'slice.sh --tutor-bench-goal FILE').not.toBe('');
+  const before = await goalGet();
+  const problem = goalPrecondition(before);
+  if (problem !== null) throw new Error(problem);
+  const raw = readFileSync(goalFile, 'utf-8');
+  const fields = JSON.parse(raw) as { statement: string };
+  const write = await post('/api/goal/versions', { course_id: courseId, base_version: null, action: 'edit', fields });
+  expect(write.status(), 'POST /api/goal/versions').toBe(201);
+  const posted = ((await write.json()) as { version: number }).version;
+  const after = await goalGet();
+  expect(Number.isInteger(after.current?.version), 'approved version is an integer').toBe(true);
+  expect(after.current?.version, 'the GET shows the version the POST answered').toBe(posted);
+  expect(after.current?.consent?.tutor, 'consent.tutor after approval').toBe(true);
+  const approve: ApproveRecord = {
+    course_id: courseId, version: posted, goal_file_sha256: sha256Hex(raw),
+    statement_sha256: statementSha(fields.statement), at: new Date().toISOString(),
+  };
+  const dir = benchDir();
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(resolve(dir, APPROVE_FILE), `${JSON.stringify(approve, null, 2)}\n`);
+  results.tutor_bench_goal = { version: approve.version, versions_before: before.versions.length };
+  save();
+});
+
+// goal_tutor_revision (NFR-TUTOR-3), step 3 of 3, $0, in its own invocation (DELETE /api/goal is recent_session, 600 s).
+// It deletes only the synthetic goal this bench approved: restoreGuard passes or nothing is deleted (C6). A re-run after
+// success exits at once and writes nothing.
+test('tutor-bench-restore: delete the synthetic goal alone, behind the guard', async () => {
+  only('tutor-bench-restore');
+  await ensureLesson();
+  const dir = benchDir();
+  const restoreFile = resolve(dir, RESTORE_FILE);
+  const before = await goalGet();
+  const done = readJsonOr<{ deleted?: boolean }>(restoreFile);
+  if (done?.deleted === true && before.versions.length === 0) return;
+  const verdict = restoreGuard(readJsonOr<ApproveRecord>(resolve(dir, APPROVE_FILE)), courseId, before);
+  if (!verdict.ok) {
+    // A refusal never touches restore-goal.json, so a success record cannot be erased by a later refusal.
+    writeFileSync(resolve(dir, refusedName(runStamp(new Date()))),
+      `${JSON.stringify({ deleted: false, refused: verdict.refused, versions: before.versions.length }, null, 2)}\n`);
+    throw new Error(`restore refused: not the synthetic goal alone (${verdict.refused})`);
+  }
+  const me = await api.get('/api/me');
+  expect(me.status(), 'the owner session signs in').toBe(200);
+  const handle = ((await me.json()) as { handle: string }).handle;
+  const del = await api.delete(`/api/goal?course_id=${courseId}`, { data: { confirm: handle }, headers: { Origin: new URL(test.info().project.use.baseURL!).origin } });
+  expect(del.status(), 'DELETE /api/goal').toBe(204);
+  const after = await goalGet();
+  expect(after.versions.length, 'goal versions after the restore').toBe(0);
+  expect(after.current, 'current goal after the restore').toBeNull();
+  expect(isOpen(after.draft), 'draft after the restore').toBe(false);
+  writeFileSync(restoreFile, `${JSON.stringify({ deleted: true, versions: 0, at: new Date().toISOString() }, null, 2)}\n`);
+  results.tutor_bench_restore = { deleted: true, versions: 0 };
+  save();
 });
