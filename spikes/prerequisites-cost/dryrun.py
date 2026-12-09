@@ -1017,8 +1017,8 @@ def measure_revise_cases(tmp: Path, src: Path) -> None:
 
 def diagram_b7_cases(tmp: Path, src: Path) -> None:
     """ADR-0047 B7 (review of unit 03): the measurement-only fact_check on the final M' is marked `final_measure`, and
-    a failed one never leaves its cost in F as a measured line: a provider void voids the run, a stage_failed stops it,
-    a truncated one is `unmeasured` only. A final M' with no edge claim is not measured. Without the key, none of it."""
+    a failed one never changes the compile's verdict: a provider void voids the run; a stage_failed or truncated one
+    is `unmeasured` only (the stop and prerequisites stay as without the key; evaluate drops its non-ok rows from F). A final M' with no edge claim is not measured. Without the key, none of it."""
     loop = {"adversarial_review": ["blocking"], "revise": ["ok", "ok", "bad_nb"]}
     off, _ = run(tmp, src, "b7-off", {**loop, "fact_check": ["ok"]})
     expect(off["stop"] == "loop_limit" and off["prerequisites"] is not None
@@ -1026,7 +1026,7 @@ def diagram_b7_cases(tmp: Path, src: Path) -> None:
            and not any(u.startswith("fact_check_final") for u in off["unmeasured"]),
            "b7 without the key: no final measurement, no final_measure row")
     cases = (("noresult", "void_provider", "fact_check", "void", 1),
-             ("invalid", "stage_failed", "fact_check", "measured", 3),
+             ("invalid", "loop_limit", None, "measured", 3),
              ("truncated", "loop_limit", None, "measured", 1))
     for how, stop, stop_stage, status, attempts in cases:
         s, _ = run(tmp, src, f"b7-{how}", {**loop, "fact_check": ["ok", "ok", "ok", how]}, diagrams=DIAGRAMS_ON)
@@ -1036,7 +1036,8 @@ def diagram_b7_cases(tmp: Path, src: Path) -> None:
         expect(len(marked) == attempts and all(c["stage"] == "fact_check" and c["measure_only"] for c in marked)
                and sum(1 for c in s["calls"] if c["stage"] == "fact_check" and c.get("final_measure")) == attempts,
                f"b7 {how}: each attempt is a final_measure measurement-only fact_check")
-        expect(any(u == f"fact_check_final:{stop if how != 'truncated' else 'truncated'}" for u in s["unmeasured"]),
+        code = {"noresult": "void_provider", "invalid": "stage_failed", "truncated": "truncated"}[how]
+        expect(any(u == f"fact_check_final:{code}" for u in s["unmeasured"]),
                f"b7 {how}: unmeasured records the stop")
         expect(s["diagrams"]["last_report_on_final"] is False, f"b7 {how}: rule 3 unmeasured")
         expect(("prerequisites" in stages(s)) == (status == "measured" and stop == "loop_limit"),

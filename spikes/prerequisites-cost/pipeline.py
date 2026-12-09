@@ -390,8 +390,9 @@ class Run:
             if self.diagrams and stop in MEASURE_AFTER and any(k["cell"].startswith("diagram:") for k in keys_final):
                 # ADR-0047 B7: rule 3 judges the final M' and needs an edge claim on it. A fact report on an earlier
                 # revision does not count, so a measurement-only fact_check runs on the final M' before prerequisites.
-                # A stop it raises is recorded in `unmeasured`; a provider void or a stage_failed also stops the run,
-                # as the measurement-only checks above do.
+                # A stop it raises is recorded in `unmeasured`; only a provider void also stops the run (its cost is
+                # assumed). A stage_failed or truncated call leaves the stop unchanged, so the compile is judged as
+                # without the key; its rows carry final_measure, and evaluate drops non-ok ones before F.
                 if not any(sha == self.nb_sha(nb) for sha, _ in self.fact_reports):
                     try:
                         raw_f, rep, _ = await self.stage(
@@ -402,7 +403,7 @@ class Run:
                         self.step("fact_check_final_measurement_only", rep)
                     except Stop as s:
                         unmeasured.append(f"fact_check_final:{s.code}")
-                        if s.code in ("void_provider", "stage_failed"):
+                        if s.code == "void_provider":
                             stop, stop_stage = s.code, s.stage
             if stop in MEASURE_AFTER:
                 teaches = [c for c in nb["teaches"] if isinstance(c, str)] if isinstance(nb.get("teaches"), list) \
