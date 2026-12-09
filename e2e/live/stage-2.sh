@@ -16,6 +16,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 # shellcheck source=e2e/live/lib.sh
 source "$ROOT/e2e/live/lib.sh"
+# shellcheck source=e2e/live/lib/owner_api.sh
+source "$ROOT/e2e/live/lib/owner_api.sh"
 
 USAGE="usage: $0 --config PATH --out DIR [--no-browser] [--with-credit]"
 CONFIG="" OUT=""
@@ -31,7 +33,7 @@ while (($#)); do
 done
 [[ -n "$CONFIG" && -f "$CONFIG" && -n "$OUT" ]] || { echo "$USAGE" >&2; exit 2; }
 command -v reader >/dev/null || { [[ -x "$ROOT/server/.venv/bin/reader" ]] && export PATH="$ROOT/server/.venv/bin:$PATH"; }
-for tool in reader jq curl uv; do
+for tool in reader jq curl uv docker openssl shasum; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
 done
 OUT="$(out_dir "$OUT" "$ROOT")" || exit 2
@@ -53,15 +55,64 @@ lanes_healthy() {
           | select(.state == "running" and .health == "healthy")] | length == 2' <<<"$STATUS"
 }
 check "worker and worker-judge running and healthy (reader status)" lanes_healthy
-gap "SSE /api/events: a dev ping arrives on curl -N (SRV-EVENTS stage-2 revision: typed events, outbox, SSE; deferred, not built)"
-gap "SSE resume with Last-Event-ID shows no gap (same revision; not built)"
-gap "worker killed during a sleep job, the job completes once (no live sleep job kind; INV-EVENTS-2/-4 run offline in server/tests/jobs/test_jobs_db.py)"
+
+# The dev routes (SRV-EVENTS FR-EVENTS-45) serve a loopback instance's owner: one owner session row for this run, deleted on exit.
+trap close_session EXIT
+open_session || true
+check "owner session row created for this run (deleted on exit)" \
+  test "$(db "SELECT count(*) FROM sessions WHERE id_sha256 = decode('$SESSION_HASH', 'hex')")" = 1
+
+# sse_read SECONDS FILE [LAST_EVENT_ID]: GET /api/events with curl -N for SECONDS (a timeout is the normal end), the
+# stream into FILE. The cookie reaches curl through a config on a file descriptor, never a command line.
+sse_read() {
+  local -a extra=()
+  [[ -z "${3-}" ]] || extra=(-H "Last-Event-ID: $3")
+  curl -sS -k -N --max-time "$1" ${extra[@]+"${extra[@]}"} -o "$2" \
+    -K <(printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$SESSION") "$READER_URL/api/events" || true
+}
+# ping_pos NONCE: POST /api/dev/ping and print the event's pos.
+ping_pos() { body_of "$(api POST /api/dev/ping "$(jq -cn --arg n "$1" '{nonce: $n}')")" | jq -er '.pos'; }
+
+sse_ping_arrives() {   # a ping appended while a stream is open arrives as `event: dev.ping` with that nonce
+  local nonce="s2-$(openssl rand -hex 4)" file="$OUT/sse-ping.txt" pos
+  sse_read 8 "$file" &
+  sleep 2
+  pos="$(ping_pos "$nonce")"
+  wait
+  grep -q '^event: dev.ping$' "$file" && grep -q "^id: $pos\$" "$file" && grep -q "\"nonce\":\"$nonce\"" "$file"
+}
+check "SSE: a dev ping arrives on GET /api/events over curl -N (SRV-EVENTS FR-EVENTS-44, -45)" sse_ping_arrives
+
+sse_resume_no_gap() {   # two pings appended while no stream is open; a stream resumed after the first shows the second, not the first
+  local a="s2-$(openssl rand -hex 4)" b="s2-$(openssl rand -hex 4)" file="$OUT/sse-resume.txt" pos_a pos_b
+  pos_a="$(ping_pos "$a")" && pos_b="$(ping_pos "$b")" || return 1
+  sse_read 4 "$file" "$pos_a"
+  grep -q "^id: $pos_b\$" "$file" && grep -q "\"nonce\":\"$b\"" "$file" && ! grep -q "\"nonce\":\"$a\"" "$file"
+}
+check "SSE: resuming with Last-Event-ID shows the missed event and no repeat (SRV-EVENTS FR-EVENTS-44)" sse_resume_no_gap
+check "SSE: a malformed Last-Event-ID is 400 last_event_id_invalid before the stream opens (FR-EVENTS-44)" \
+  test "$(curl -sS -k -o /dev/null -w '%{http_code}' -H 'Last-Event-ID: +5' \
+    -K <(printf 'cookie = "%s=%s"\n' "$COOKIE_NAME" "$SESSION") "$READER_URL/api/events")" = 400
+
+sleep_job_completes_once() {   # a 1 s dev.sleep job ends succeeded with exactly one dev.slept event (FR-EVENTS-46)
+  local nonce="s2-$(openssl rand -hex 4)" i
+  [[ "$(code_of "$(api POST /api/dev/sleep "$(jq -cn --arg n "$nonce" '{seconds: 1, nonce: $n}')")")" == 202 ]] || return 1
+  for ((i = 0; i < 30; i++)); do
+    body_of "$(api GET "/api/dev/sleep/$nonce")" | jq -e '.status == "succeeded" and .slept == 1' >/dev/null && return 0
+    sleep 1
+  done
+  return 1
+}
+check "a dev.sleep job (1 s) completes once: status succeeded, one dev.slept event (POST /api/dev/sleep, FR-EVENTS-45, -46)" sleep_job_completes_once
+gap "worker killed during a sleep job, the job completes once: kills the worker container, owner-run only (INV-EVENTS-2/-4 run offline in server/tests/jobs/test_jobs_db.py)"
 
 section "Observability (SRV-OBS, e2e/live/obs.sh)"
 child obs "$OUT/obs.log" bash "$ROOT/e2e/live/obs.sh" --out "$OUT/obs" --project "$PROJECT" ${OBS_ARGS[@]+"${OBS_ARGS[@]}"}
 
 section "Notifications (SRV-NOTIFY)"
-gap "Telegram linked, POST /api/notifications/test reaches the phone (SRV-NOTIFY: no spec, no server/src/reader/notify)"
+check "notification settings answer with channels, prefs and event kinds (GET /api/notifications, SRV-NOTIFY)" \
+  expect 200 '(.channels | type == "array") and (.prefs | type == "object") and (.event_kinds | type == "array")' GET /api/notifications
+gap "Telegram linked, POST /api/notifications/test reaches the phone: sends a real Telegram message, owner-run only"
 
 if ((LIVE_FAIL == 0)); then echo "STAGE 2: PASS"; else echo "STAGE 2: FAIL"; fi
 summary

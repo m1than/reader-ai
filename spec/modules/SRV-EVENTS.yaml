@@ -785,7 +785,11 @@ requirements:
       `body_invalid`) enqueues `dev.sleep` {owner_id, nonce, seconds} through the api's `Jobs` (FR-EVENTS-3) and
       answers 202 `{result, key}` (`result` = the enqueue result's kind). `GET /api/dev/sleep/{nonce}` (`session`;
       a bad nonce → 400 `body_invalid`) answers 200 `{status, slept}`: `status` is FR-EVENTS-12's `job_status_of`
-      for the key, `slept` the number of the caller's `dev.slept` events with that nonce. [db]
+      for the key, `slept` the number of the caller's `dev.slept` events with that nonce. Note, phase C 2026-12-09:
+      e2e/live/stage-2.sh uses them in its free run: a ping arrives on `curl -N` over `GET /api/events`; two pings
+      appended with no stream open, then a stream resumed with `Last-Event-ID` after the first, shows the second and
+      not the first; a malformed `Last-Event-ID` answers 400; a 1 s `dev.sleep` ends `succeeded` with one `dev.slept`.
+      The worker-kill form of INV-EVENTS-2/-4 stays a gap there (it kills the worker container: owner-run only). [db]
   - id: FR-EVENTS-46
     text: >-
       **The `dev.sleep` job kind.** `reader.jobs.dev` (KIND_MODULES' integrated order ends `reader.goal.jobs`,
