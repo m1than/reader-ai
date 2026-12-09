@@ -169,6 +169,26 @@ def test_storybook_build_copies_exactly_the_fixtures_stories_import() -> None:
     assert {ln[1] for ln in lines} == imports
 
 
+def test_vite_config_imports_are_copied() -> None:
+    """FR-DEPLOY-2: every module web/vite.config.ts imports by a relative path is a COPY source of the node
+    stage (phase C 2026-12-09: the stage lacked web/patch/excalidraw-patch.ts, so `reader up` failed)."""
+    web = DEPLOY.parent / "web"
+    config = web / "vite.config.ts"
+    sources = {
+        src
+        for ln in CADDY_DOCKERFILE.read_text().splitlines()
+        if ln.startswith("COPY web/")
+        for src in ln.split()[1:-1]
+    }
+    imports = re.findall(r"""^import\s[^'"]*['"](\.[^'"]+)['"]""", config.read_text(encoding="utf-8"), re.M)
+    assert imports, "vite.config.ts has no relative import; drop this test with its FR-DEPLOY-2 sentence"
+    for spec in imports:
+        exts = ("", ".ts", ".mts", ".js", ".mjs")
+        target = next(c for c in ((config.parent / f"{spec}{e}").resolve() for e in exts) if c.is_file())
+        rel = target.relative_to(DEPLOY.parent).as_posix()
+        assert any(rel == s or rel.startswith(s.rstrip("/") + "/") for s in sources), (rel, sorted(sources))
+
+
 requires_image_build_opt_in = pytest.mark.skipif(
     os.environ.get("READER_TEST_IMAGE_BUILD") != "1", reason="image build; set READER_TEST_IMAGE_BUILD=1",
 )
