@@ -1,6 +1,6 @@
 # Spike: goal-tutor-bench (M3 outcome B, ADR-0046 Decision 9)
 
-Pre-registered 2026-12-09, commit <sha>, before any run. Tag `m3-2026-12-09` (prereg.json).
+Pre-registered 2026-12-09, commit 93258edc, before any run. Tag `m3-2026-12-09` (prereg.json).
 
 ## Question
 Does sending the learner's goal to the tutor (answer-v4 plus the `goal` key, `goal_framing` `all`) cost grounding on
