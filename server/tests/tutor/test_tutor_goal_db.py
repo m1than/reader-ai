@@ -139,8 +139,9 @@ async def test_no_goal_is_sent(case: str, pg: Pg, tmp_path: Path, monkeypatch: p
     provider = FakeProvider([Reply()])
     await run_handler(w, qid, deps(w, provider))
     system, doc = sent(provider) if provider.calls else (None, {})
-    if case == "deleted_course":
-        return  # can_open hides a tombstoned course's lesson: expired, no call (FR-TUTOR-21)
+    if case == "deleted_course":  # can_open hides a tombstoned course's lesson: expired, no call (FR-TUTOR-21)
+        assert provider.calls == [] and (await question_row(w, qid))[0] == "expired"
+        return
     assert system == answer.system_prompt()[0]
     assert "goal" not in doc
     _, stored, _, _, _ = await question_row(w, qid)
@@ -213,6 +214,16 @@ async def test_root_prompt_version_and_log_line(
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("tutor_answer")]
     assert [("goal=0" in m, "goal=1" in m) for m in lines] == [(True, False), (False, True)]
     assert not [m for m in (r.getMessage() for r in caplog.records) if STATEMENT in m or CLOSING in m]
+    # framing allows a goal, but consent_tutor is false: no goal is sent, and the root still gets answer-v2's version
+    await withdraw_goal(w, version=2)
+    await approve_goal(w, consent=False, version=3)
+    roots.clear()
+    qid = await ask(w)
+    provider = FakeProvider([Reply()])
+    await run_handler(w, qid, deps(w, provider))
+    assert "goal" not in sent(provider)[1]
+    versions = [r["reader.prompt.version"] for r in roots if "reader.prompt.version" in r]
+    assert versions == [4]
 
 
 # ---- FR-TUTOR-24: a dropped closing question leaves no key
@@ -290,7 +301,7 @@ async def test_a_goal_withdrawn_or_reimported_during_the_call_drops_it(
     async def reimport(engine: Any) -> None:
         async with engine.begin() as conn:
             await store.delete_goal_data(conn, w.users["ivan"], course)
-        await approve_goal(w, version=1)  # the same version number, another row id
+        await approve_goal(w, version=3)  # the same version the call read; only the row id differs
 
     await approve_goal(w, version=3)
     assert "closing_question" not in await _run_mid(w, reimport, monkeypatch)
@@ -323,7 +334,8 @@ async def test_the_final_write_waits_for_the_goal_lock_holding_no_users_or_quest
             while waiting is None:
                 await anyio.sleep(0.05)
                 waiting = await scalar(
-                    w.engine, "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND NOT granted LIMIT 1")
+                    w.engine, "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+                    " AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) LIMIT 1")
         strong = await scalar(
             w.engine,
             "SELECT count(*) FROM pg_locks WHERE pid = :p AND relation = 'users'::regclass"
