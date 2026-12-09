@@ -129,3 +129,5 @@ flags, thresholds, data, prompt or model is a new dated pre-registration, commit
 ## Review
 
 ## Run log
+- 2026-12-09T16:24:29Z, agent, `bash spikes/principle-pair-retest/run.sh` (f76f4df963ea): pass passed, F 6.0633. cost $2.82
+- 2026-12-09T16:37:34Z, agent, `bash spikes/principle-pair-retest/run.sh` (35f506c7781e): pass passed, F 7.0324. cost $4.45

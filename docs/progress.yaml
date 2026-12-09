@@ -40,7 +40,7 @@ budget:
   tutor_spike_by_agent: "owner 2026-11-22 ('Allow the agent'): the agent may run `bash spikes/tutor-call/run.sh`, which reads
     the Keychain item reader-ai/claude-oauth-token straight into the spike container (never printed), same pattern as
     compile-cost. Spend cap $0.60 from test_budget_usd, recorded in the ledger."
-  spent_usd: 53.359409   # total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
+  spent_usd: 60.638297  # total_cost_usd as reported by the CLI; not reconciled against the credit drawn. 2026-12-09: set to the ledger's sum (the phase C rows were missing)
                          # (+ V.spike.prerequisites-cost re-measure 4.586662, 2026-12-06)
                          # (+ V.spike.thinking-probe probe 3 0.009116, 2026-12-06)
                          # (+ V.spike.thinking-probe 0.0117, 2026-12-05)
@@ -213,6 +213,8 @@ budget:
           reused, draft 0.941228 / fact_check 0.348106 / revise 1.179872 / fact_check 0.244701; ended
           budget_exhausted (refusal loop_cap_task: the draft task budget refuses loop 2, FR-PIPELINE-13), so G2 was
           not reached" }
+    - { task: V.spike.principle-pair-retest, usd: 2.824860, date: 2026-12-09, funding: live_runs_usd, what: "pp-retest-2026-12-09 run 20261209T161656Z (principle_pair_cost_by_agent): passed; results/20261209T161656Z" }
+    - { task: V.spike.principle-pair-retest, usd: 4.454028, date: 2026-12-09, funding: live_runs_usd, what: "pp-retest-2026-12-09 run 20261209T162429Z (principle_pair_cost_by_agent): passed; results/20261209T162429Z" }
 
 owner_review:            # stage exits waiting for the owner's live check and `implemented` flips
   pending: []
@@ -2942,7 +2944,7 @@ tasks:
         draft prose, or smaller lessons; then a new dated pre-registration if A1 is to be re-tested. Also for SRV-AGENT:
         the recovered call reported output_tokens 32,000 while its cost covered a second request (FR-AGENT-9 assumes
         summed usage), observed once" }
-  - { id: V.spike.principle-pair-retest, stage: V, kind: spike, status: todo, needs: [V.spike.prerequisites-cost],
+  - { id: V.spike.principle-pair-retest, stage: V, kind: spike, status: done, needs: [V.spike.prerequisites-cost],
       what: "ADR-0044 D8 re-test after the FAIL of 2026-12-05: two L02 runs, A1 on (4 concepts), draft and revise at
         64,000, measurement-only revise; spikes/principle-pair-retest/README.md; principle_pair_cost_by_agent ($16)",
       approved_tree: f423a027d75429c1ea6068e223aef5ebd47c0ab394a7d26db8af396bb553bc03,
@@ -2950,7 +2952,11 @@ tasks:
       review: "pre-registration (0dbb2d51, 13b2852e, fixes 0e79c684, dbf90565): deep-reviewer (Opus) round 1 changes
         (2 blocking: an unmeasurable revise fails rule 3 as the cited rule says; README fallback wording), round 2
         approve 2026-12-09; trees computed at dbf90565. Plans reviewed by three independent Opus reviewers (A, B, C)
-        to approve; harness units 01-04b code-reviewed to approve" }
+        to approve; harness units 01-04b code-reviewed to approve",
+      result: "pass (both runs pass; A1 may proceed to its remaining gates, not enabled by this spike; mission-cost may
+        run). 20261209T161656Z (f76f4df9): pass, F 6.0978 (log line printed 6.0633), $2.824860, 1 loop. 20261209T162429Z
+        (35f506c7): pass, F 7.0324, $4.454028, 2 loops. Total $7.278888 (ledger). Run 2 loop-2 revise: provider
+        ResultError, usage missing, outcome ok, notebook checked downstream; result stands. spikes/principle-pair-retest/RESULT.md" }
   - { id: V.spike.learner-rules, stage: 6, kind: spike, status: in_progress, needs: [V.adr-learner-model],
       branch: V/spike-learner-rules,
       what: "ADR-0041: $0 replay of the owner's learner_events after 4 weeks of use; the pre-registered mastery and
