@@ -83,7 +83,7 @@ test.describe('owner (FR-AUTHORING-1, -8)', () => {
           json(route, 200, { approved: null, proposals: [], lessons: [{ plan_lesson_id: 'L02', lesson_id: 'w02', title: 'Fixture lesson W02' }] }),
       }),
     );
-    await page.goto('/');
+    await page.goto('/lessons');
     await page.getByRole('button', { name: 'Actions for Fixture course' }).click();
     await page.getByRole('menuitem', { name: 'Review sectors' }).click();
     await expect(page).toHaveURL(/\/courses\/c-fixture\/sectors$/);
@@ -110,7 +110,7 @@ test.describe('owner (FR-AUTHORING-1, -8)', () => {
     await page.goto('/compiles/run-1/review');
     await page.getByRole('button', { name: 'Publish this revision' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Publish this revision' }).click();
-    await expect(page.getByText('Published')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Published')).toBeVisible();
     expect(published).toBe(true);
   });
 });

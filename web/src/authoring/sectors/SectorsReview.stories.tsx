@@ -2,7 +2,7 @@
 // The screens take their port as a prop, so each story answers from a fake port (no network).
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { userEvent, within } from 'storybook/test';
-import { themed } from '../../ui/story';
+import { themed, withoutEventSource } from '../../ui/story';
 import { apiError, EMPTY, fakePort, member, proposal } from '../testkit';
 import { SectorsReview } from './SectorsReview';
 
@@ -13,7 +13,7 @@ const withPort =
   (port: ReturnType<typeof fakePort>): Decorator =>
   () => <SectorsReview courseId="c-fixture" port={port} />;
 
-const meta = { title: 'Authoring/SectorsReview', component: SectorsReview, args: { courseId: 'c-fixture', port: fakePort() } } satisfies Meta<typeof SectorsReview>;
+const meta = { title: 'Authoring/SectorsReview', component: SectorsReview, args: { courseId: 'c-fixture', port: fakePort() }, beforeEach: withoutEventSource } satisfies Meta<typeof SectorsReview>;
 export default meta;
 
 type Story = StoryObj<typeof meta>;

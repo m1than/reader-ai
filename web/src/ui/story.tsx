@@ -39,6 +39,18 @@ export const stubFetch =
     return Object.hasOwn(routes, url) ? json(routes[url]) : json({ error: 'not_found' }, 404);
   };
 
+/**
+ * A story `beforeEach` that hides `EventSource` while the story renders, so a live-wake hook (WEB-AUTHORING
+ * FR-AUTHORING-10) opens no stream: a story makes no api request (FR-UI-36). Returns the cleanup that restores it.
+ */
+export const withoutEventSource = (): (() => void) => {
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'EventSource');
+  Reflect.deleteProperty(globalThis, 'EventSource');
+  return () => {
+    if (real !== undefined) Object.defineProperty(globalThis, 'EventSource', real);
+  };
+};
+
 /** A fetch that never answers (loading states). */
 export const pendingFetch: typeof fetch = () => new Promise<Response>(() => undefined);
 

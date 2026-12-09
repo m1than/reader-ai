@@ -1,7 +1,7 @@
 // WEB-AUTHORING FR-AUTHORING-7..9, -12: the G2 screen in each state of VEC-AUTHORING-1, Light and Dark, with loading,
 // error and empty (no run's report) states.
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
-import { themed } from '../../ui/story';
+import { themed, withoutEventSource } from '../../ui/story';
 import { apiError, fakePort, run } from '../testkit';
 import { LessonReview } from './LessonReview';
 
@@ -9,7 +9,7 @@ const withPort =
   (port: ReturnType<typeof fakePort>): Decorator =>
   () => <LessonReview runId="run-1" port={port} />;
 
-const meta = { title: 'Authoring/LessonReview', component: LessonReview, args: { runId: 'run-1', port: fakePort() } } satisfies Meta<typeof LessonReview>;
+const meta = { title: 'Authoring/LessonReview', component: LessonReview, args: { runId: 'run-1', port: fakePort() }, beforeEach: withoutEventSource } satisfies Meta<typeof LessonReview>;
 export default meta;
 
 type Story = StoryObj<typeof meta>;

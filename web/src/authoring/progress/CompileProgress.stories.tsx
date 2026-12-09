@@ -1,6 +1,6 @@
 // WEB-AUTHORING FR-AUTHORING-9: the run progress line in running, stalled, stage_failed, budget_exhausted and cancelled.
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
-import { themed } from '../../ui/story';
+import { themed, withoutEventSource } from '../../ui/story';
 import { fakePort, run } from '../testkit';
 import { CompileProgress } from './CompileProgress';
 
@@ -8,7 +8,7 @@ const withRun =
   (body: Parameters<typeof run>[0]): Decorator =>
   () => <CompileProgress runId="run-1" port={fakePort({ run: async () => run(body) })} />;
 
-const meta = { title: 'Authoring/CompileProgress', component: CompileProgress, args: { runId: 'run-1', port: fakePort() } } satisfies Meta<typeof CompileProgress>;
+const meta = { title: 'Authoring/CompileProgress', component: CompileProgress, args: { runId: 'run-1', port: fakePort() }, beforeEach: withoutEventSource } satisfies Meta<typeof CompileProgress>;
 export default meta;
 
 type Story = StoryObj<typeof meta>;
